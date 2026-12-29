@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dokumentasi API SiLab — Swagger UI (Dimas Nugroho Hardianto - 23670044)</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #f3f7f6;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .topbar-silab {
+        background: #0e2a2f;
+        color: #fff;
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .topbar-silab h1 {
+        margin: 0;
+        font-size: 18px;
+      }
+      .topbar-silab small {
+        color: #b9d2cf;
+        display: block;
+      }
+      .topbar-silab a {
+        color: #0e2a2f;
+        background: #f2a900;
+        text-decoration: none;
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 13.5px;
+      }
+      .swagger-ui .topbar {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar-silab">
+      <div>
+        <h1>SiLab REST API — Dokumentasi OpenAPI 3 (Swagger UI)</h1>
+        <small>Dimas Nugroho Hardianto &middot; NIM 23670044 &middot; Kelas R7B</small>
+      </div>
+      <a href="../client/index.html">Buka Client Web SiLab</a>
+    </header>
+    <div id="swagger-ui"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+    <script>
+      // Tentukan lokasi openapi.yaml baik diakses melalui /docs, /docs/, atau /server/docs
+      const path = location.pathname.replace(/\/$/, "");
+      const yamlUrl = path.endsWith("/docs")
+        ? path + "/openapi.yaml"
+        : "./openapi.yaml";
+
+      window.ui = SwaggerUIBundle({
+        url: yamlUrl,
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        persistAuthorization: true,
+        presets: [SwaggerUIBundle.presets.apis],
+        layout: "BaseLayout"
+      });
+    </script>
+  </body>
+</html>

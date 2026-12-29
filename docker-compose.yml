@@ -1,0 +1,46 @@
+services:
+  db:
+    image: mariadb:10.11
+    container_name: silab-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASS:-silab_root_2026}
+      MYSQL_DATABASE: ${DB_NAME:-alat_lab_db}
+    volumes:
+      - ./database/alat_lab.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - silab_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: silab-app
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-alat_lab_db}
+      DB_USER: root
+      DB_PASS: ${DB_PASS:-silab_root_2026}
+      JWT_SECRET: ${JWT_SECRET:-silab_docker_jwt_secret_ganti_saat_produksi_2026}
+      JWT_EXPIRE: ${JWT_EXPIRE:-3600}
+      RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-5}
+      RATE_LIMIT_GENERAL: ${RATE_LIMIT_GENERAL:-120}
+      NAGER_API_URL: ${NAGER_API_URL:-https://date.nager.at/api/v3/PublicHolidays}
+      QRSERVER_API_URL: ${QRSERVER_API_URL:-https://api.qrserver.com/v1/create-qr-code/}
+      EXTERNAL_API_TIMEOUT: ${EXTERNAL_API_TIMEOUT:-5}
+      EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Jakarta}
+
+volumes:
+  silab_db_data:

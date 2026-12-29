@@ -1,0 +1,1827 @@
+<!doctype html>
+<!-- SiLab Client Web — Sistem Inventaris & Peminjaman Alat Laboratorium
+     Dimas Nugroho Hardianto - NIM 23670044 - Kelas R7B
+     Alamat server otomatis terdeteksi, atau ganti lewat ?api=http://localhost:8000 -->
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SiLab — Peminjaman &amp; Inventaris Alat Lab (Dimas Nugroho Hardianto - 23670044)</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    />
+
+    <style>
+      :root {
+        --ink: #0e2a2f;
+        --teal: #0f766e;
+        --teal-gelap: #0b5a54;
+        --mint: #d8f3ec;
+        --amber: #f2a900;
+        --biru: #4ea1e0;
+        --ungu: #6c5ce7;
+        --bg: #f3f7f6;
+        --garis: #dbe5e3;
+        --abu: #5b706f;
+        --merah: #c62828;
+        --hijau: #1b7f4b;
+        --kuning: #b26a00;
+        --font-judul: "Sora", system-ui, sans-serif;
+        --font-isi: "IBM Plex Sans", system-ui, sans-serif;
+        --font-kode: "IBM Plex Mono", ui-monospace, monospace;
+        --warna-role: var(--biru);
+      }
+      body.role-admin { --warna-role: var(--amber); }
+      body.role-laboran { --warna-role: #2ec4b6; }
+      body.role-peminjam { --warna-role: var(--biru); }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-isi);
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      h1, h2, h3 { font-family: var(--font-judul); margin: 0; }
+      button, input, select, textarea { font: inherit; }
+      [hidden] { display: none !important; }
+
+      /* visibilitas sesuai role */
+      body:not(.role-admin) .admin-only { display: none !important; }
+      body:not(.role-admin):not(.role-laboran) .pengelola-only { display: none !important; }
+      body:not(.role-peminjam) .peminjam-only { display: none !important; }
+
+      .kecil { font-size: 12.5px; color: var(--abu); }
+      .kode { font-family: var(--font-kode); font-weight: 500; color: var(--teal); }
+
+      /* tombol, input, badge */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 15px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: var(--teal);
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .btn:hover { background: var(--teal-gelap); }
+      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn.polos { background: transparent; color: var(--ink); border-color: var(--garis); }
+      .btn.polos:hover { background: var(--mint); }
+      .btn.bahaya { background: var(--merah); }
+      .btn.bahaya:hover { background: #a31d1d; }
+      .btn.peringatan { background: var(--amber); color: var(--ink); }
+      .btn.kecil { padding: 5px 10px; border-radius: 8px; font-size: 13px; color: inherit; }
+      .btn.kecil:not(.polos):not(.peringatan) { color: #fff; }
+
+      .field { display: block; margin-bottom: 13px; }
+      .field > span {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 4px;
+        color: var(--abu);
+      }
+      .input {
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid var(--garis);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--ink);
+      }
+      .input:focus {
+        outline: 3px solid rgba(15, 118, 110, 0.22);
+        border-color: var(--teal);
+      }
+      .input.salah { border-color: var(--merah); }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .badge::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .badge.hijau { background: #dff5e8; color: var(--hijau); }
+      .badge.kuning { background: #fff0d1; color: var(--kuning); }
+      .badge.merah { background: #fde2e2; color: var(--merah); }
+      .badge.biru { background: #e3f1fc; color: #1d4f78; }
+      .badge.abu { background: #e9eff0; color: var(--abu); }
+      .badge.role {
+        background: var(--warna-role);
+        color: var(--ink);
+        text-transform: uppercase;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+      }
+      .badge.role::before { display: none; }
+
+      .pesan-error {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #fde2e2;
+        color: #8e1b1b;
+        font-size: 14px;
+        margin-bottom: 14px;
+      }
+      .pesan-sukses {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #dff5e8;
+        color: #155c37;
+        font-size: 14px;
+        margin-bottom: 14px;
+      }
+      .info-banner {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 11px 14px;
+        border-radius: 12px;
+        background: #e3f1fc;
+        color: #1d4f78;
+        font-size: 14px;
+        margin-bottom: 16px;
+      }
+      .info-banner.peringatan { background: #fff4da; color: #7a4b00; }
+      .info-banner.hijau { background: #dff5e8; color: #155c37; }
+
+      /* layar auth (login & daftar) */
+      #layar-auth {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+      }
+      .panel-merek {
+        background:
+          radial-gradient(circle at 15% 20%, rgba(242, 169, 0, 0.22), transparent 38%),
+          var(--ink);
+        color: #fff;
+        padding: 48px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 20px;
+      }
+      .ikon-besar {
+        width: 68px;
+        height: 68px;
+        border-radius: 18px;
+        background: var(--amber);
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        font-size: 34px;
+      }
+      .panel-merek h1 { font-size: 34px; line-height: 1.15; }
+      .panel-merek p { margin: 0; color: #b9d2cf; max-width: 440px; }
+      .fitur-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 8px;
+        color: #cfe3e0;
+        font-size: 14px;
+      }
+      .fitur-list li { display: flex; align-items: center; gap: 9px; }
+      .fitur-list i { color: var(--amber); }
+      .identitas {
+        padding-top: 18px;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
+      }
+      .identitas strong { display: block; font-family: var(--font-judul); font-size: 17px; }
+      .identitas span { color: #b9d2cf; font-size: 14px; }
+
+      .panel-form { display: grid; place-items: center; padding: 32px 24px; }
+      .kartu-auth { width: 100%; max-width: 410px; }
+      .auth-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        background: #e5eeec;
+        padding: 5px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+      }
+      .auth-switch button {
+        border: 0;
+        background: transparent;
+        padding: 9px 12px;
+        border-radius: 9px;
+        font-weight: 600;
+        cursor: pointer;
+        color: var(--abu);
+      }
+      .auth-switch button.aktif {
+        background: #fff;
+        color: var(--ink);
+        box-shadow: 0 2px 6px rgba(14, 42, 47, 0.08);
+      }
+      .kartu-auth h2 { font-size: 24px; margin-bottom: 4px; }
+      .kartu-auth .sub { color: var(--abu); margin: 0 0 18px; font-size: 14px; }
+      .akun-uji { margin-top: 18px; font-size: 13px; color: var(--abu); }
+      .akun-uji button {
+        margin: 6px 6px 0 0;
+        padding: 4px 11px;
+        border: 1px dashed var(--teal);
+        color: var(--teal);
+        background: transparent;
+        border-radius: 999px;
+        cursor: pointer;
+        font-weight: 500;
+      }
+      .akun-uji button:hover { background: var(--mint); }
+
+      /* header & tab */
+      .header { background: var(--ink); color: #fff; }
+      .header-isi {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 14px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .merek { display: flex; align-items: center; gap: 12px; }
+      .merek .ikon {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: var(--amber);
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        flex: none;
+      }
+      .merek h1 { font-size: 18px; }
+      .merek small { color: #b9d2cf; font-size: 12.5px; display: block; }
+      .pengguna { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .pengguna .nama { font-weight: 600; font-size: 14px; }
+      .pengguna .btn { color: #fff; border-color: rgba(255, 255, 255, 0.28); }
+      .pengguna .btn:hover { background: rgba(255, 255, 255, 0.12); }
+
+      .tab-bar {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 0 20px;
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+      }
+      .tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 15px;
+        cursor: pointer;
+        background: transparent;
+        color: #b9d2cf;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tab.aktif { color: #fff; border-bottom-color: var(--warna-role); }
+      .isi { max-width: 1160px; margin: 0 auto; padding: 22px 20px 60px; }
+
+      /* panel & tabel */
+      .panel {
+        background: #fff;
+        border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(14, 42, 47, 0.06), 0 6px 20px rgba(14, 42, 47, 0.06);
+        overflow: hidden;
+      }
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        padding: 14px;
+        flex-wrap: wrap;
+        align-items: center;
+        border-bottom: 1px solid var(--garis);
+      }
+      .toolbar .cari { position: relative; flex: 1 1 200px; }
+      .toolbar .cari i {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--abu);
+      }
+      .toolbar .cari .input { padding-left: 36px; }
+      .toolbar select.input, .toolbar input.input.sempit { width: auto; }
+
+      table { width: 100%; border-collapse: collapse; }
+      th {
+        text-align: left;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--abu);
+        padding: 11px 14px;
+        background: #f8fbfa;
+        border-bottom: 1px solid var(--garis);
+      }
+      td {
+        padding: 11px 14px;
+        border-bottom: 1px solid var(--garis);
+        vertical-align: middle;
+      }
+      tbody tr:hover { background: #f4fbf9; }
+      tbody tr:last-child td { border-bottom: 0; }
+      .aksi { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+      .stok { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+      .paginasi {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-top: 1px solid var(--garis);
+        background: #fbfdfd;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .paginasi .tombol-hal { display: flex; align-items: center; gap: 8px; }
+
+      .skeleton td > div {
+        height: 14px;
+        border-radius: 6px;
+        background: linear-gradient(90deg, #e8efee 25%, #f4f8f7 50%, #e8efee 75%);
+        background-size: 200% 100%;
+        animation: kilau 1.2s infinite;
+      }
+      @keyframes kilau { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+      .kosong { text-align: center; padding: 42px 20px; color: var(--abu); }
+      .kosong i { font-size: 40px; color: var(--garis); display: block; margin-bottom: 8px; }
+      .kosong strong { display: block; color: var(--ink); font-family: var(--font-judul); font-size: 16px; }
+
+      .kode-status { font-family: var(--font-kode); padding: 2px 8px; border-radius: 6px; font-size: 12.5px; }
+      .s2 { background: #dff5e8; color: var(--hijau); }
+      .s4 { background: #fff0d1; color: var(--kuning); }
+      .s5 { background: #fde2e2; color: var(--merah); }
+
+      /* modal & toast */
+      dialog {
+        border: 0;
+        border-radius: 18px;
+        padding: 0;
+        width: min(540px, calc(100% - 24px));
+        box-shadow: 0 20px 60px rgba(14, 42, 47, 0.35);
+        color: var(--ink);
+      }
+      dialog::backdrop { background: rgba(14, 42, 47, 0.55); }
+      .modal-kepala {
+        padding: 18px 22px 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .modal-kepala h3 { font-size: 18px; }
+      .modal-isi { padding: 16px 22px 6px; }
+      .modal-kaki { padding: 14px 22px 20px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+      .dua-kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .tutup { background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--abu); }
+
+      .pilihan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+      .pilihan label {
+        border: 1px solid var(--garis);
+        border-radius: 10px;
+        padding: 9px 6px;
+        text-align: center;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .pilihan input { display: none; }
+      .pilihan label:has(input:checked) { border-color: var(--teal); background: var(--mint); color: var(--teal); }
+
+      .daftar-riwayat { list-style: none; margin: 0; padding: 0; max-height: 55vh; overflow-y: auto; }
+      .daftar-riwayat li { padding: 10px 0; border-bottom: 1px solid var(--garis); }
+      .daftar-riwayat li:last-child { border-bottom: 0; }
+      .masuk { color: var(--hijau); }
+      .keluar { color: var(--kuning); }
+      .koreksi { color: #3454d1; }
+
+      .qr-box {
+        text-align: center;
+        padding: 14px;
+        border: 1px dashed var(--garis);
+        border-radius: 14px;
+        background: #f9fcfb;
+      }
+      .qr-box img { max-width: 240px; width: 100%; height: auto; border-radius: 10px; }
+      .token-pre {
+        background: #0e2a2f;
+        color: #d8f3ec;
+        padding: 12px;
+        border-radius: 10px;
+        font-family: var(--font-kode);
+        font-size: 12px;
+        overflow-x: auto;
+        word-break: break-all;
+        margin: 8px 0;
+      }
+
+      #toast-wadah {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        z-index: 50;
+      }
+      .toast {
+        min-width: 260px;
+        max-width: 360px;
+        background: var(--ink);
+        color: #fff;
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        gap: 10px;
+        border-left: 5px solid var(--teal);
+      }
+      .toast.error { border-left-color: var(--merah); }
+      .toast.peringatan { border-left-color: var(--amber); }
+      .toast strong { display: block; font-size: 14px; }
+      .toast span { font-size: 13px; color: #cfe3e0; }
+
+      @media (max-width: 760px) {
+        #layar-auth { grid-template-columns: 1fr; }
+        .panel-merek { padding: 28px 22px; }
+        .panel-merek h1 { font-size: 25px; }
+        .toolbar select.input, .toolbar .btn, .toolbar input.input.sempit { flex: 1 1 100%; }
+        .dua-kolom { grid-template-columns: 1fr; }
+        table, tbody, tr, td { display: block; width: 100%; }
+        thead { display: none; }
+        tbody tr { padding: 12px 14px; border-bottom: 1px solid var(--garis); }
+        td {
+          border: 0;
+          padding: 4px 0;
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          text-align: right;
+          align-items: center;
+        }
+        td::before {
+          content: attr(data-label);
+          color: var(--abu);
+          font-size: 12px;
+          font-weight: 600;
+          text-align: left;
+          flex: none;
+        }
+        .aksi { justify-content: flex-end; width: 100%; }
+        .skeleton td::before { content: ""; }
+        #toast-wadah { left: 10px; right: 10px; }
+        .toast { max-width: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ================= AUTH (LOGIN & DAFTAR) ================= -->
+    <main id="layar-auth" hidden>
+      <section class="panel-merek">
+        <div class="ikon-besar"><i class="bi bi-eyedropper"></i></div>
+        <h1>SiLab — Peminjaman &amp; Inventaris Alat Lab</h1>
+        <p>
+          Kelola stok alat laboratorium, ajukan &amp; verifikasi peminjaman dengan bukti kode QR,
+          serta cek hari libur nasional sebelum menjadwalkan praktikum.
+        </p>
+        <ul class="fitur-list">
+          <li><i class="bi bi-shield-lock-fill"></i> 3 Role: Admin, Laboran, dan Peminjam (JWT HS256)</li>
+          <li><i class="bi bi-qr-code-scan"></i> Kode QR Bukti Peminjaman via QR Server API</li>
+          <li><i class="bi bi-calendar-event-fill"></i> Cek Hari Libur Nasional via Nager.Date API</li>
+        </ul>
+        <div class="identitas">
+          <strong>Dimas Nugroho Hardianto</strong>
+          <span>NIM 23670044 &middot; Kelas R7B &middot; Proyek Akhir REST API</span>
+        </div>
+      </section>
+
+      <section class="panel-form">
+        <div class="kartu-auth">
+          <div class="auth-switch">
+            <button type="button" id="sw-login" class="aktif">Masuk</button>
+            <button type="button" id="sw-register">Daftar Akun</button>
+          </div>
+
+          <!-- FORM LOGIN -->
+          <div id="blok-login">
+            <h2>Masuk ke SiLab</h2>
+            <p class="sub">Gunakan akun Anda atau daftar akun peminjam baru.</p>
+            <div id="login-error" class="pesan-error" hidden>
+              <i class="bi bi-exclamation-triangle-fill"></i><span id="login-error-teks"></span>
+            </div>
+            <div id="login-sukses" class="pesan-sukses" hidden>
+              <i class="bi bi-check-circle-fill"></i><span id="login-sukses-teks"></span>
+            </div>
+            <form id="form-login" autocomplete="off">
+              <label class="field">
+                <span>Username atau Email</span>
+                <input class="input" id="username" required autofocus />
+              </label>
+              <label class="field">
+                <span>Password</span>
+                <input class="input" id="password" type="password" required />
+              </label>
+              <button class="btn" id="tombol-login" style="width: 100%">
+                <i class="bi bi-box-arrow-in-right"></i> Masuk
+              </button>
+            </form>
+            <div class="akun-uji">
+              Isi cepat akun uji:<br />
+              <button type="button" data-u="admin" data-p="LabAdmin#2026">admin</button>
+              <button type="button" data-u="laboran" data-p="LabPetugas#2026">laboran</button>
+              <button type="button" data-u="peminjam" data-p="LabPinjam#2026">peminjam</button>
+              <button type="button" data-u="budi" data-p="LabBudi#2026">budi (peminjam 2)</button>
+            </div>
+          </div>
+
+          <!-- FORM REGISTER (F1) -->
+          <div id="blok-register" hidden>
+            <h2>Daftar Akun Baru</h2>
+            <p class="sub">Akun baru otomatis mendapat role <strong>peminjam</strong>.</p>
+            <div id="reg-error" class="pesan-error" hidden>
+              <i class="bi bi-exclamation-triangle-fill"></i><span id="reg-error-teks"></span>
+            </div>
+            <form id="form-register" autocomplete="off">
+              <label class="field">
+                <span>Nama Lengkap</span>
+                <input class="input" id="r-nama" placeholder="Mis. Rina Kusuma" minlength="2" maxlength="100" required />
+              </label>
+              <label class="field">
+                <span>Username (4–30 huruf/angka)</span>
+                <input class="input" id="r-username" placeholder="rina2026" pattern="[A-Za-z0-9]{4,30}" required />
+              </label>
+              <label class="field">
+                <span>Email</span>
+                <input class="input" id="r-email" type="email" placeholder="rina@silab.ac.id" required />
+              </label>
+              <label class="field">
+                <span>Password (minimal 8 karakter)</span>
+                <input class="input" id="r-password" type="password" minlength="8" placeholder="Minimal 8 karakter" required />
+              </label>
+              <button class="btn" id="tombol-register" style="width: 100%">
+                <i class="bi bi-person-plus-fill"></i> Daftar Sekarang
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================= APLIKASI UTAMA ================= -->
+    <div id="aplikasi" hidden>
+      <header class="header">
+        <div class="header-isi">
+          <div class="merek">
+            <div class="ikon"><i class="bi bi-eyedropper"></i></div>
+            <div>
+              <h1>SiLab &mdash; Alat Laboratorium</h1>
+              <small>Dimas Nugroho Hardianto &middot; NIM 23670044 &middot; R7B</small>
+            </div>
+          </div>
+          <div class="pengguna">
+            <span class="nama" id="nama-pengguna"></span>
+            <span class="badge role" id="role-pengguna"></span>
+            <button class="btn polos kecil" id="tombol-token" title="Lihat Token JWT &amp; Payload">
+              <i class="bi bi-key"></i> Token
+            </button>
+            <a class="btn polos kecil" id="link-docs" href="../docs/index.html" target="_blank">
+              <i class="bi bi-file-earmark-code"></i> Docs
+            </a>
+            <button class="btn polos kecil" id="tombol-logout">
+              <i class="bi bi-box-arrow-right"></i> Keluar
+            </button>
+          </div>
+        </div>
+        <nav class="tab-bar">
+          <button class="tab aktif" data-tab="alat">
+            <i class="bi bi-boxes"></i> Alat Lab
+          </button>
+          <button class="tab" data-tab="peminjaman">
+            <i class="bi bi-clipboard-check"></i> Peminjaman
+          </button>
+          <button class="tab" data-tab="libur">
+            <i class="bi bi-calendar-event"></i> Hari Libur Lab
+          </button>
+          <button class="tab admin-only" data-tab="users">
+            <i class="bi bi-people"></i> Pengguna
+          </button>
+          <button class="tab admin-only" data-tab="log">
+            <i class="bi bi-journal-text"></i> Log API
+          </button>
+        </nav>
+      </header>
+
+      <div class="isi">
+        <!-- TAB 1: ALAT LABORATORIUM -->
+        <section id="tab-alat">
+          <div class="info-banner peminjam-only">
+            <i class="bi bi-info-circle-fill"></i>
+            <span>Anda masuk sebagai <strong>peminjam</strong>. Anda dapat melihat katalog alat, mengecek riwayat stok, dan mengajukan peminjaman alat.</span>
+          </div>
+          <div class="panel">
+            <div class="toolbar">
+              <div class="cari">
+                <i class="bi bi-search"></i>
+                <input class="input" id="cari-alat" placeholder="Cari kode, nama, kategori, atau lokasi..." />
+              </div>
+              <select class="input" id="filter-kondisi"></select>
+              <select class="input" id="filter-status">
+                <option value="">Semua stok</option>
+                <option value="aman">Aman</option>
+                <option value="menipis">Menipis</option>
+                <option value="habis">Habis</option>
+              </select>
+              <select class="input" id="sort-alat">
+                <option value="id">Urut: Default</option>
+                <option value="nama_alat">Nama A-Z</option>
+                <option value="-nama_alat">Nama Z-A</option>
+                <option value="-jumlah">Stok Terbanyak</option>
+                <option value="jumlah">Stok Tersedikit</option>
+                <option value="kode_alat">Kode A-Z</option>
+              </select>
+              <button class="btn pengelola-only" id="tombol-tambah-alat">
+                <i class="bi bi-plus-lg"></i> Tambah Alat
+              </button>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode</th>
+                  <th>Nama Alat</th>
+                  <th>Kondisi</th>
+                  <th>Stok</th>
+                  <th>Lokasi</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="tabel-alat"></tbody>
+            </table>
+            <div class="paginasi" id="pag-alat"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: PEMINJAMAN (RESOURCE KEDUA) -->
+        <section id="tab-peminjaman" hidden>
+          <div class="info-banner peminjam-only">
+            <i class="bi bi-shield-check"></i>
+            <span><strong>Kepemilikan Data:</strong> Anda hanya melihat dan mengelola pengajuan peminjaman milik akun Anda sendiri.</span>
+          </div>
+          <div class="panel">
+            <div class="toolbar">
+              <div class="cari">
+                <i class="bi bi-search"></i>
+                <input class="input" id="cari-pjm" placeholder="Cari kode peminjaman, nama alat, keperluan..." />
+              </div>
+              <select class="input" id="filter-pjm-status">
+                <option value="">Semua status</option>
+                <option value="menunggu">Menunggu</option>
+                <option value="disetujui">Disetujui</option>
+                <option value="dikembalikan">Dikembalikan</option>
+                <option value="ditolak">Ditolak</option>
+                <option value="dibatalkan">Dibatalkan</option>
+              </select>
+              <button class="btn" id="tombol-tambah-pjm">
+                <i class="bi bi-plus-lg"></i> Ajukan Peminjaman
+              </button>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode</th>
+                  <th>Alat</th>
+                  <th>Peminjam</th>
+                  <th>Jadwal</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="tabel-pjm"></tbody>
+            </table>
+            <div class="paginasi" id="pag-pjm"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: HARI LIBUR LAB (API PIHAK KETIGA: NAGER.DATE) -->
+        <section id="tab-libur" hidden>
+          <div id="banner-libur" class="info-banner">
+            <i class="bi bi-globe2"></i>
+            <span id="info-libur-teks">Memuat jadwal hari libur nasional Indonesia dari server (Nager.Date API)...</span>
+          </div>
+          <div class="panel">
+            <div class="toolbar">
+              <select class="input" id="libur-tahun">
+                <option value="2025">Tahun 2025</option>
+                <option value="2026" selected>Tahun 2026</option>
+                <option value="2027">Tahun 2027</option>
+              </select>
+              <input class="input sempit" id="libur-tanggal" type="date" title="Cek tanggal pinjam" />
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer">
+                <input type="checkbox" id="libur-simulasi" /> Simulasi API mati (uji fallback)
+              </label>
+              <button class="btn" id="tombol-cek-libur">
+                <i class="bi bi-search"></i> Muat / Cek Tanggal
+              </button>
+            </div>
+            <div id="hasil-cek-tanggal" style="padding: 0 14px;"></div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Hari</th>
+                  <th>Hari Libur Nasional</th>
+                  <th>Nama Internasional</th>
+                </tr>
+              </thead>
+              <tbody id="tabel-libur"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB 4: PENGGUNA (KHUSUS ADMIN) -->
+        <section id="tab-users" hidden>
+          <div class="panel">
+            <div class="toolbar">
+              <div class="cari">
+                <i class="bi bi-search"></i>
+                <input class="input" id="cari-user" placeholder="Cari nama, username, atau email..." />
+              </div>
+              <select class="input" id="filter-user-role">
+                <option value="">Semua role</option>
+                <option value="admin">Admin</option>
+                <option value="laboran">Laboran</option>
+                <option value="peminjam">Peminjam</option>
+              </select>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nama &amp; Email</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Ubah Role</th>
+                </tr>
+              </thead>
+              <tbody id="tabel-users"></tbody>
+            </table>
+            <div class="paginasi" id="pag-users"></div>
+          </div>
+        </section>
+
+        <!-- TAB 5: LOG API (KHUSUS ADMIN) -->
+        <section id="tab-log" hidden>
+          <div class="panel">
+            <div class="toolbar">
+              <input class="input sempit" id="filter-log-user" placeholder="Filter username..." style="flex:1 1 140px" />
+              <input class="input sempit" id="filter-log-status" placeholder="Status (mis. 403)" style="width:140px" />
+              <select class="input" id="filter-log-method">
+                <option value="">Semua method</option>
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+                <option value="EXTERNAL">EXTERNAL (API Luar)</option>
+              </select>
+              <button class="btn polos" id="tombol-muat-log">
+                <i class="bi bi-arrow-clockwise"></i> Muat Ulang
+              </button>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>User</th>
+                  <th>Method</th>
+                  <th>Path</th>
+                  <th>Status</th>
+                  <th>Durasi</th>
+                  <th>IP &amp; Pesan</th>
+                </tr>
+              </thead>
+              <tbody id="tabel-log"></tbody>
+            </table>
+            <div class="paginasi" id="pag-log"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================= MODAL-MODAL ================= -->
+    <!-- Form Tambah / Ubah Alat -->
+    <dialog id="modal-alat">
+      <form id="form-alat" autocomplete="off">
+        <div class="modal-kepala">
+          <h3 id="judul-form-alat">Tambah Alat</h3>
+          <button type="button" class="tutup" data-tutup="modal-alat"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="modal-isi">
+          <div id="alat-error" class="pesan-error" hidden>
+            <i class="bi bi-exclamation-triangle-fill"></i><span id="alat-error-teks"></span>
+          </div>
+          <div class="dua-kolom">
+            <label class="field"><span>Kode Alat</span><input class="input" id="f-kode" placeholder="LAB-013" required /></label>
+            <label class="field"><span>Kategori</span><select class="input" id="f-kategori"></select></label>
+          </div>
+          <label class="field"><span>Nama Alat</span><input class="input" id="f-nama" required /></label>
+          <div class="dua-kolom">
+            <label class="field"><span>Kondisi</span><select class="input" id="f-kondisi"></select></label>
+            <label class="field"><span>Lokasi</span><input class="input" id="f-lokasi" placeholder="Lab Kimia - Rak 1" required /></label>
+          </div>
+          <div class="dua-kolom">
+            <label class="field"><span>Jumlah</span><input class="input" id="f-jumlah" type="number" min="0" step="1" value="1" required /></label>
+            <label class="field"><span>Stok Minimum</span><input class="input" id="f-minimum" type="number" min="0" step="1" value="0" /></label>
+          </div>
+        </div>
+        <div class="modal-kaki">
+          <button type="button" class="btn polos" data-tutup="modal-alat">Batal</button>
+          <button class="btn" id="tombol-simpan-alat"><i class="bi bi-check-lg"></i> Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Form Catat Stok -->
+    <dialog id="modal-stok">
+      <form id="form-stok" autocomplete="off">
+        <div class="modal-kepala">
+          <h3>Catat Mutasi Stok</h3>
+          <button type="button" class="tutup" data-tutup="modal-stok"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="modal-isi">
+          <p id="stok-judul" style="margin:0 0 12px"></p>
+          <div id="stok-error" class="pesan-error" hidden>
+            <i class="bi bi-exclamation-triangle-fill"></i><span id="stok-error-teks"></span>
+          </div>
+          <div class="pilihan">
+            <label><input type="radio" name="tipe" value="masuk" checked />Masuk</label>
+            <label><input type="radio" name="tipe" value="keluar" />Keluar</label>
+            <label><input type="radio" name="tipe" value="koreksi" />Koreksi</label>
+          </div>
+          <label class="field"><span id="stok-label">Jumlah</span><input class="input" id="s-jumlah" type="number" min="0" step="1" value="1" required /></label>
+          <label class="field"><span>Catatan (opsional)</span><input class="input" id="s-catatan" placeholder="Mis. Praktikum Kimia Dasar" /></label>
+        </div>
+        <div class="modal-kaki">
+          <button type="button" class="btn polos" data-tutup="modal-stok">Batal</button>
+          <button class="btn" id="tombol-simpan-stok"><i class="bi bi-check-lg"></i> Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Modal Riwayat Stok -->
+    <dialog id="modal-riwayat">
+      <div class="modal-kepala">
+        <h3>Riwayat Stok</h3>
+        <button type="button" class="tutup" data-tutup="modal-riwayat"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-isi">
+        <p id="riwayat-judul" style="margin:0 0 8px"></p>
+        <div id="riwayat-isi"></div>
+      </div>
+      <div class="modal-kaki"><button class="btn polos" data-tutup="modal-riwayat">Tutup</button></div>
+    </dialog>
+
+    <!-- Form Ajukan / Ubah Peminjaman -->
+    <dialog id="modal-pjm">
+      <form id="form-pjm" autocomplete="off">
+        <div class="modal-kepala">
+          <h3 id="judul-form-pjm">Ajukan Peminjaman Alat</h3>
+          <button type="button" class="tutup" data-tutup="modal-pjm"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="modal-isi">
+          <div id="pjm-error" class="pesan-error" hidden>
+            <i class="bi bi-exclamation-triangle-fill"></i><span id="pjm-error-teks"></span>
+          </div>
+          <label class="field">
+            <span>Pilih Alat Laboratorium</span>
+            <select class="input" id="p-alat" required></select>
+          </label>
+          <div class="dua-kolom">
+            <label class="field"><span>Jumlah Pinjam</span><input class="input" id="p-jumlah" type="number" min="1" step="1" value="1" required /></label>
+            <label class="field"><span>Tanggal Pinjam</span><input class="input" id="p-tgl-pinjam" type="date" required /></label>
+          </div>
+          <div id="p-info-libur" class="kecil" style="margin:-6px 0 12px"></div>
+          <label class="field"><span>Tanggal Kembali</span><input class="input" id="p-tgl-kembali" type="date" required /></label>
+          <label class="field"><span>Keperluan Praktikum / Penelitian</span><input class="input" id="p-keperluan" placeholder="Mis. Praktikum Biologi Sel Kelas R7B" minlength="3" required /></label>
+        </div>
+        <div class="modal-kaki">
+          <button type="button" class="btn polos" data-tutup="modal-pjm">Batal</button>
+          <button class="btn" id="tombol-simpan-pjm"><i class="bi bi-send-check"></i> Simpan Pengajuan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Modal Verifikasi Status Peminjaman (Laboran/Admin) -->
+    <dialog id="modal-status-pjm">
+      <form id="form-status-pjm" autocomplete="off">
+        <div class="modal-kepala">
+          <h3>Proses Status Peminjaman</h3>
+          <button type="button" class="tutup" data-tutup="modal-status-pjm"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="modal-isi">
+          <p id="status-pjm-info" style="margin:0 0 12px"></p>
+          <div id="status-pjm-error" class="pesan-error" hidden>
+            <i class="bi bi-exclamation-triangle-fill"></i><span id="status-pjm-error-teks"></span>
+          </div>
+          <label class="field">
+            <span>Tindakan / Status Baru</span>
+            <select class="input" id="sp-status" required></select>
+          </label>
+          <label class="field">
+            <span>Catatan Petugas (opsional)</span>
+            <input class="input" id="sp-catatan" placeholder="Mis. Ambil di loket Lab Kimia jam 09.00" />
+          </label>
+        </div>
+        <div class="modal-kaki">
+          <button type="button" class="btn polos" data-tutup="modal-status-pjm">Batal</button>
+          <button class="btn" id="tombol-simpan-status"><i class="bi bi-check2-circle"></i> Perbarui Status</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Modal Kode QR Peminjaman (API Pihak Ketiga: QR Server) -->
+    <dialog id="modal-qr">
+      <div class="modal-kepala">
+        <h3>Kode QR Bukti Peminjaman</h3>
+        <button type="button" class="tutup" data-tutup="modal-qr"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-isi">
+        <div id="qr-konten" class="qr-box">Memuat kode QR dari server...</div>
+        <p id="qr-sumber" class="kecil" style="margin:10px 0 0"></p>
+      </div>
+      <div class="modal-kaki">
+        <button type="button" class="btn polos" id="tombol-qr-fallback">
+          <i class="bi bi-wifi-off"></i> Uji Fallback (Offline)
+        </button>
+        <button class="btn" data-tutup="modal-qr">Tutup</button>
+      </div>
+    </dialog>
+
+    <!-- Modal Info Token JWT (memudahkan demo presentasi) -->
+    <dialog id="modal-token">
+      <div class="modal-kepala">
+        <h3>Informasi Token JWT Aktif</h3>
+        <button type="button" class="tutup" data-tutup="modal-token"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-isi">
+        <p class="kecil" style="margin:0 0 6px">Token disimpan di <code>sessionStorage</code> dan dikirim lewat header <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+        <strong style="font-size:13px">JWT Mentah:</strong>
+        <div id="token-mentah" class="token-pre"></div>
+        <strong style="font-size:13px">Isi Payload (terverifikasi <code>GET /auth/me</code>):</strong>
+        <pre id="token-payload" class="token-pre"></pre>
+      </div>
+      <div class="modal-kaki"><button class="btn" data-tutup="modal-token">Tutup</button></div>
+    </dialog>
+
+    <!-- Modal Konfirmasi Hapus -->
+    <dialog id="modal-hapus">
+      <div class="modal-kepala"><h3 id="judul-hapus">Konfirmasi Hapus</h3></div>
+      <div class="modal-isi"><p id="teks-hapus" style="margin:0 0 8px"></p></div>
+      <div class="modal-kaki">
+        <button class="btn polos" data-tutup="modal-hapus">Batal</button>
+        <button class="btn bahaya" id="tombol-hapus-ya"><i class="bi bi-trash3"></i> Ya, Hapus</button>
+      </div>
+    </dialog>
+
+    <div id="toast-wadah"></div>
+
+    <script>
+      // Deteksi otomatis alamat API (mendukung Laragon, Docker, php -S, maupun ?api=...)
+      const API = (() => {
+        const paramApi = new URLSearchParams(location.search).get("api");
+        if (paramApi) return paramApi.replace(/\/$/, "");
+        if (location.protocol.startsWith("http")) {
+          if (location.pathname.includes("/client")) {
+            return new URL("../server", location.href).href.replace(/\/$/, "");
+          }
+          return location.origin + "/server";
+        }
+        return "http://localhost/api-alat-lab/server";
+      })();
+
+      const KATEGORI = ["Optik", "Gelas & Kaca", "Elektronik", "Pengukur", "Pemanas", "Jaringan", "Umum"];
+      const KONDISI = ["Baik", "Rusak Ringan", "Rusak Berat"];
+
+      let token = sessionStorage.getItem("token");
+      let pengguna = null;
+      let daftarAlat = [];
+      let semuaAlatPilihan = [];
+      let daftarPjm = [];
+      let pageAlat = 1, pagePjm = 1, pageUsers = 1, pageLog = 1;
+      let idAlatDiubah = null, idStok = null, idPjmDiubah = null, idPjmStatus = null, idQrAktif = null;
+      let aksiHapus = null;
+
+      const $ = (id) => document.getElementById(id);
+      const isAdmin = () => pengguna && pengguna.role === "admin";
+      const isPengelola = () => pengguna && (pengguna.role === "admin" || pengguna.role === "laboran");
+
+      function esc(teks) {
+        return String(teks ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatWaktu(t) {
+        if (!t) return "-";
+        return new Date(String(t).replace(" ", "T")).toLocaleString("id-ID", {
+          day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
+        });
+      }
+
+      async function api(method, path, data) {
+        const header = { "Content-Type": "application/json" };
+        if (token) header["Authorization"] = "Bearer " + token;
+
+        let respons;
+        try {
+          respons = await fetch(API + path, {
+            method,
+            headers: header,
+            body: data !== undefined ? JSON.stringify(data) : undefined
+          });
+        } catch (e) {
+          toast("error", "Server tidak dapat dihubungi", "Periksa Apache/Laragon, MySQL, atau Docker.");
+          return { status: 0, hasil: { pesan: "Server tidak dapat dihubungi" }, retry: 0 };
+        }
+        const hasil = await respons.json().catch(() => ({ pesan: "Jawaban server tidak terbaca" }));
+        const retry = parseInt(respons.headers.get("Retry-After") || "0", 10);
+
+        if (respons.status === 401 && token && !path.startsWith("/auth/login")) {
+          keluar("Sesi Anda berakhir. Silakan login kembali.");
+        }
+        return { status: respons.status, hasil, retry };
+      }
+
+      function toast(jenis, judul, isi) {
+        const ikon = { sukses: "check-circle-fill", error: "x-octagon-fill", peringatan: "exclamation-triangle-fill" }[jenis];
+        const el = document.createElement("div");
+        el.className = "toast " + jenis;
+        el.innerHTML = `<i class="bi bi-${ikon}"></i><div><strong>${esc(judul)}</strong><span>${esc(isi || "")}</span></div>`;
+        $("toast-wadah").appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+
+      function laporError(r) {
+        const pesan = r.hasil.pesan || "Terjadi kesalahan";
+        if (r.status === 0 || r.status === 401) return;
+        if (r.status === 403) toast("peringatan", "403 - Akses ditolak", pesan);
+        else if (r.status === 404) toast("error", "404 - Tidak ditemukan", pesan);
+        else if (r.status === 409) toast("peringatan", "409 - Konflik data", pesan);
+        else if (r.status === 422) toast("peringatan", "422 - Validasi gagal", pesan);
+        else if (r.status === 429) toast("peringatan", "429 - Terlalu banyak request", pesan + " (tunggu " + (r.retry || 60) + " dtk)");
+        else if (r.status === 503) toast("peringatan", "503 - Layanan luar gangguan", pesan);
+        else toast("error", "Error " + r.status, pesan);
+      }
+
+      function renderPaginasi(elId, meta, onChange) {
+        const el = $(elId);
+        if (!meta) { el.innerHTML = ""; return; }
+        el.innerHTML =
+          `<span class="kecil">Menampilkan halaman <strong>${meta.page}</strong> dari <strong>${meta.total_pages}</strong> (total ${meta.total} data)</span>` +
+          `<div class="tombol-hal">` +
+          `<button class="btn polos kecil" ${meta.page <= 1 ? "disabled" : ""} data-p="${meta.page - 1}"><i class="bi bi-chevron-left"></i> Sebelumnya</button>` +
+          `<button class="btn polos kecil" ${meta.page >= meta.total_pages ? "disabled" : ""} data-p="${meta.page + 1}">Berikutnya <i class="bi bi-chevron-right"></i></button>` +
+          `</div>`;
+        el.querySelectorAll("button[data-p]").forEach((b) =>
+          b.addEventListener("click", () => onChange(Number(b.dataset.p)))
+        );
+      }
+
+      // ================= AUTH (LOGIN & REGISTER) =================
+      function pindahAuth(mode) {
+        $("sw-login").classList.toggle("aktif", mode === "login");
+        $("sw-register").classList.toggle("aktif", mode === "register");
+        $("blok-login").hidden = mode !== "login";
+        $("blok-register").hidden = mode !== "register";
+        $("login-error").hidden = true;
+        $("reg-error").hidden = true;
+      }
+      $("sw-login").addEventListener("click", () => pindahAuth("login"));
+      $("sw-register").addEventListener("click", () => pindahAuth("register"));
+
+      let timerKunci = null;
+      function kunciLogin(detik) {
+        const tombol = $("tombol-login");
+        tombol.disabled = true;
+        clearInterval(timerKunci);
+        tombol.textContent = "Coba lagi dalam " + detik + " dtk";
+        timerKunci = setInterval(() => {
+          detik--;
+          if (detik <= 0) {
+            clearInterval(timerKunci);
+            tombol.disabled = false;
+            tombol.innerHTML = '<i class="bi bi-box-arrow-in-right"></i> Masuk';
+          } else {
+            tombol.textContent = "Coba lagi dalam " + detik + " dtk";
+          }
+        }, 1000);
+      }
+
+      $("form-login").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("login-error").hidden = true;
+        $("login-sukses").hidden = true;
+        $("tombol-login").disabled = true;
+        const r = await api("POST", "/auth/login", {
+          username: $("username").value,
+          password: $("password").value
+        });
+        if (r.status === 200) {
+          token = r.hasil.token;
+          sessionStorage.setItem("token", token);
+          pengguna = r.hasil.user;
+          $("password").value = "";
+          $("tombol-login").disabled = false;
+          masukAplikasi();
+          toast("sukses", "Login berhasil", `Selamat datang, ${pengguna.nama} (${pengguna.role}).`);
+        } else if (r.status === 429) {
+          $("login-error-teks").textContent = r.hasil.pesan;
+          $("login-error").hidden = false;
+          kunciLogin(r.retry || 60);
+        } else {
+          $("login-error-teks").textContent = r.hasil.pesan || "Login gagal";
+          $("login-error").hidden = false;
+          $("tombol-login").disabled = false;
+        }
+      });
+
+      $("form-register").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("reg-error").hidden = true;
+        $("tombol-register").disabled = true;
+        const r = await api("POST", "/auth/register", {
+          nama: $("r-nama").value,
+          username: $("r-username").value,
+          email: $("r-email").value,
+          password: $("r-password").value
+        });
+        $("tombol-register").disabled = false;
+        if (r.status === 201) {
+          const uname = r.hasil.data.username;
+          $("form-register").reset();
+          pindahAuth("login");
+          $("username").value = uname;
+          $("login-sukses-teks").textContent = `Akun "${uname}" berhasil didaftarkan sebagai peminjam. Silakan masuk.`;
+          $("login-sukses").hidden = false;
+          toast("sukses", "Pendaftaran berhasil", "Password tersimpan terenkripsi (hash) di database.");
+        } else {
+          $("reg-error-teks").textContent = r.hasil.pesan || "Pendaftaran gagal";
+          $("reg-error").hidden = false;
+        }
+      });
+
+      document.querySelectorAll(".akun-uji button").forEach((b) =>
+        b.addEventListener("click", () => {
+          $("username").value = b.dataset.u;
+          $("password").value = b.dataset.p;
+        })
+      );
+
+      function keluar(pesan) {
+        token = null;
+        pengguna = null;
+        sessionStorage.removeItem("token");
+        document.body.classList.remove("role-admin", "role-laboran", "role-peminjam");
+        document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+        $("aplikasi").hidden = true;
+        $("layar-auth").hidden = false;
+        pindahAuth("login");
+        if (pesan) {
+          $("login-error-teks").textContent = pesan;
+          $("login-error").hidden = false;
+        }
+      }
+      $("tombol-logout").addEventListener("click", () => {
+        keluar();
+        toast("sukses", "Anda telah keluar");
+      });
+
+      // Lihat isi JWT & hasil GET /auth/me (memudahkan demo)
+      $("tombol-token").addEventListener("click", async () => {
+        $("token-mentah").textContent = token || "-";
+        $("token-payload").textContent = "Memverifikasi ke GET /auth/me...";
+        $("modal-token").showModal();
+        const r = await api("GET", "/auth/me");
+        if (r.status === 200) {
+          $("token-payload").textContent = JSON.stringify(r.hasil.data, null, 2);
+        } else {
+          $("token-payload").textContent = JSON.stringify(r.hasil, null, 2);
+        }
+      });
+
+      function masukAplikasi() {
+        $("layar-auth").hidden = true;
+        $("aplikasi").hidden = false;
+        document.body.classList.remove("role-admin", "role-laboran", "role-peminjam");
+        document.body.classList.add("role-" + pengguna.role);
+        $("nama-pengguna").textContent = pengguna.nama || pengguna.username;
+        $("role-pengguna").textContent = pengguna.role;
+        $("link-docs").href = API + "/docs";
+        pindahTab("alat");
+      }
+
+      // ================= NAVIGASI TAB =================
+      function pindahTab(nama) {
+        document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("aktif", t.dataset.tab === nama));
+        ["alat", "peminjaman", "libur", "users", "log"].forEach((s) => {
+          $("tab-" + s).hidden = s !== nama;
+        });
+        if (nama === "alat") muatAlat();
+        if (nama === "peminjaman") muatPeminjaman();
+        if (nama === "libur") muatHariLibur();
+        if (nama === "users") muatUsers();
+        if (nama === "log") muatLog();
+      }
+      document.querySelectorAll(".tab").forEach((t) =>
+        t.addEventListener("click", () => pindahTab(t.dataset.tab))
+      );
+      document.querySelectorAll("[data-tutup]").forEach((b) =>
+        b.addEventListener("click", () => $(b.dataset.tutup).close())
+      );
+
+      // ================= TAB 1: ALAT LABORATORIUM =================
+      function isiSelect(id, daftar, labelSemua) {
+        $(id).innerHTML =
+          (labelSemua ? `<option value="">${labelSemua}</option>` : "") +
+          daftar.map((x) => `<option>${esc(x)}</option>`).join("");
+      }
+      isiSelect("filter-kondisi", KONDISI, "Semua kondisi");
+      isiSelect("f-kategori", KATEGORI);
+      isiSelect("f-kondisi", KONDISI);
+
+      function badgeKondisi(k) {
+        const kelas = { Baik: "hijau", "Rusak Ringan": "kuning", "Rusak Berat": "merah" }[k] || "abu";
+        return `<span class="badge ${kelas}">${esc(k)}</span>`;
+      }
+      function badgeStok(s) {
+        const kelas = { Aman: "hijau", Menipis: "kuning", Habis: "merah" }[s] || "abu";
+        return `<span class="badge ${kelas}">${esc(s)}</span>`;
+      }
+      function badgeStatusPjm(s) {
+        const kelas = { menunggu: "kuning", disetujui: "biru", dikembalikan: "hijau", ditolak: "merah", dibatalkan: "abu" }[s] || "abu";
+        return `<span class="badge ${kelas}">${esc(s)}</span>`;
+      }
+
+      async function muatAlat() {
+        $("tabel-alat").innerHTML = ('<tr class="skeleton">' + "<td><div></div></td>".repeat(6) + "</tr>").repeat(5);
+        const q = new URLSearchParams({ page: pageAlat, limit: 8 });
+        if ($("cari-alat").value.trim()) q.set("q", $("cari-alat").value.trim());
+        if ($("filter-kondisi").value) q.set("kondisi", $("filter-kondisi").value);
+        if ($("filter-status").value) q.set("status", $("filter-status").value);
+        if ($("sort-alat").value) q.set("sort", $("sort-alat").value);
+
+        const r = await api("GET", "/alat?" + q.toString());
+        if (r.status !== 200) { $("tabel-alat").innerHTML = ""; laporError(r); return; }
+        daftarAlat = r.hasil.data;
+        renderTabelAlat();
+        renderPaginasi("pag-alat", r.hasil.meta, (p) => { pageAlat = p; muatAlat(); });
+      }
+
+      function renderTabelAlat() {
+        if (daftarAlat.length === 0) {
+          $("tabel-alat").innerHTML = '<tr><td colspan="6"><div class="kosong"><i class="bi bi-inbox"></i><strong>Tidak ada alat ditemukan</strong>Coba ubah kata kunci atau filter.</div></td></tr>';
+          return;
+        }
+        $("tabel-alat").innerHTML = daftarAlat.map((a) => {
+          const bisaPinjam = a.jumlah > 0 && a.kondisi !== "Rusak Berat";
+          return `<tr>
+            <td data-label="Kode"><span class="kode">${esc(a.kode_alat)}</span></td>
+            <td data-label="Nama"><div><strong>${esc(a.nama_alat)}</strong><div class="kecil">${esc(a.kategori)}</div></div></td>
+            <td data-label="Kondisi">${badgeKondisi(a.kondisi)}</td>
+            <td data-label="Stok"><div class="stok"><strong>${a.jumlah}</strong>${badgeStok(a.status_stok)}<span class="kecil">min. ${a.stok_minimum}</span></div></td>
+            <td data-label="Lokasi">${esc(a.lokasi)}</td>
+            <td data-label=""><div class="aksi">
+              ${bisaPinjam ? `<button class="btn kecil" data-aksi="pinjam" data-id="${a.id}"><i class="bi bi-hand-index-thumb"></i> Pinjam</button>` : ""}
+              <button class="btn polos kecil" data-aksi="riwayat" data-id="${a.id}"><i class="bi bi-clock-history"></i></button>
+              ${isPengelola() ? `
+                <button class="btn polos kecil" data-aksi="stok" data-id="${a.id}" title="Catat Stok"><i class="bi bi-arrow-left-right"></i></button>
+                <button class="btn polos kecil" data-aksi="ubah" data-id="${a.id}" title="Ubah"><i class="bi bi-pencil-square"></i></button>
+                <button class="btn polos kecil" data-aksi="hapus" data-id="${a.id}" style="color:var(--merah)" title="Hapus"><i class="bi bi-trash3"></i></button>
+              ` : ""}
+            </div></td>
+          </tr>`;
+        }).join("");
+      }
+
+      let tCariAlat = null;
+      $("cari-alat").addEventListener("input", () => { clearTimeout(tCariAlat); tCariAlat = setTimeout(() => { pageAlat = 1; muatAlat(); }, 300); });
+      $("filter-kondisi").addEventListener("change", () => { pageAlat = 1; muatAlat(); });
+      $("filter-status").addEventListener("change", () => { pageAlat = 1; muatAlat(); });
+      $("sort-alat").addEventListener("change", () => { pageAlat = 1; muatAlat(); });
+
+      $("tabel-alat").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const id = Number(b.dataset.id);
+        if (b.dataset.aksi === "pinjam") bukaFormPjm(null, id);
+        if (b.dataset.aksi === "riwayat") bukaRiwayat(id);
+        if (b.dataset.aksi === "stok") bukaStok(id);
+        if (b.dataset.aksi === "ubah") bukaFormAlat(id);
+        if (b.dataset.aksi === "hapus") konfirmasiHapusAlat(id);
+      });
+
+      // Riwayat stok
+      async function bukaRiwayat(id) {
+        const a = daftarAlat.find((x) => x.id === id);
+        $("riwayat-judul").innerHTML = `<span class="kode">${esc(a.kode_alat)}</span> &middot; <strong>${esc(a.nama_alat)}</strong>`;
+        $("riwayat-isi").innerHTML = '<p class="kecil">Memuat...</p>';
+        $("modal-riwayat").showModal();
+        const r = await api("GET", `/alat/${id}/riwayat`);
+        if (r.status !== 200) { $("modal-riwayat").close(); laporError(r); return; }
+        if (!r.hasil.data.length) {
+          $("riwayat-isi").innerHTML = '<div class="kosong"><i class="bi bi-clock-history"></i>Belum ada riwayat</div>';
+          return;
+        }
+        $("riwayat-isi").innerHTML = '<ul class="daftar-riwayat">' + r.hasil.data.map((h) => {
+          const judul = h.tipe === "masuk" ? `+${h.jumlah} masuk` : h.tipe === "keluar" ? `-${h.jumlah} keluar` : `Koreksi menjadi ${h.stok_sesudah}`;
+          return `<li><strong class="${esc(h.tipe)}">${esc(judul)}</strong> <span class="kecil">(${h.stok_sebelum} &rarr; ${h.stok_sesudah})</span>` +
+            `<div class="kecil">${formatWaktu(h.waktu)} &middot; ${esc(h.oleh)}</div>` +
+            (h.catatan ? `<div>${esc(h.catatan)}</div>` : "") + `</li>`;
+        }).join("") + "</ul>";
+      }
+
+      // Mutasi stok (admin & laboran)
+      const tipeStok = () => document.querySelector('input[name="tipe"]:checked').value;
+      const updateLabelStok = () => {
+        $("stok-label").textContent = tipeStok() === "koreksi" ? "Stok hasil hitung fisik" : "Jumlah " + tipeStok();
+      };
+      document.querySelectorAll('input[name="tipe"]').forEach((r) => r.addEventListener("change", updateLabelStok));
+
+      function bukaStok(id) {
+        idStok = id;
+        const a = daftarAlat.find((x) => x.id === id);
+        $("stok-judul").innerHTML = `<span class="kode">${esc(a.kode_alat)}</span> &middot; <strong>${esc(a.nama_alat)}</strong> <span class="kecil">(stok sekarang ${a.jumlah})</span>`;
+        $("stok-error").hidden = true;
+        document.querySelector('input[name="tipe"][value="masuk"]').checked = true;
+        $("s-jumlah").value = 1;
+        $("s-catatan").value = "";
+        updateLabelStok();
+        $("modal-stok").showModal();
+      }
+
+      $("form-stok").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("tombol-simpan-stok").disabled = true;
+        const r = await api("POST", `/alat/${idStok}/stok`, {
+          tipe: tipeStok(),
+          jumlah: Number($("s-jumlah").value),
+          catatan: $("s-catatan").value
+        });
+        $("tombol-simpan-stok").disabled = false;
+        if (r.status === 201) {
+          $("modal-stok").close();
+          toast("sukses", "Stok dicatat", `${r.hasil.data.stok_sebelum} menjadi ${r.hasil.data.stok_sesudah}`);
+          muatAlat();
+        } else if (r.status === 422) {
+          $("stok-error-teks").textContent = r.hasil.pesan;
+          $("stok-error").hidden = false;
+        } else {
+          laporError(r);
+        }
+      });
+
+      // Tambah / Ubah alat
+      function bukaFormAlat(id) {
+        idAlatDiubah = id;
+        $("alat-error").hidden = true;
+        const a = id ? daftarAlat.find((x) => x.id === id) : null;
+        $("judul-form-alat").textContent = a ? "Ubah Alat Laboratorium" : "Tambah Alat Laboratorium";
+        $("f-kode").value = a ? a.kode_alat : "";
+        $("f-nama").value = a ? a.nama_alat : "";
+        $("f-kategori").value = a ? a.kategori : "Umum";
+        $("f-kondisi").value = a ? a.kondisi : "Baik";
+        $("f-lokasi").value = a ? a.lokasi : "";
+        $("f-jumlah").value = a ? a.jumlah : 1;
+        $("f-minimum").value = a ? a.stok_minimum : 0;
+        $("modal-alat").showModal();
+      }
+      $("tombol-tambah-alat").addEventListener("click", () => bukaFormAlat(null));
+
+      $("form-alat").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("tombol-simpan-alat").disabled = true;
+        const data = {
+          kode_alat: $("f-kode").value,
+          nama_alat: $("f-nama").value,
+          kategori: $("f-kategori").value,
+          kondisi: $("f-kondisi").value,
+          lokasi: $("f-lokasi").value,
+          jumlah: Number($("f-jumlah").value),
+          stok_minimum: Number($("f-minimum").value || 0)
+        };
+        const r = idAlatDiubah
+          ? await api("PUT", `/alat/${idAlatDiubah}`, data)
+          : await api("POST", "/alat", data);
+        $("tombol-simpan-alat").disabled = false;
+        if (r.status === 200 || r.status === 201) {
+          $("modal-alat").close();
+          toast("sukses", idAlatDiubah ? "Alat diperbarui" : "Alat ditambahkan", data.nama_alat);
+          muatAlat();
+        } else if (r.status === 409 || r.status === 422) {
+          $("alat-error-teks").textContent = r.hasil.pesan;
+          $("alat-error").hidden = false;
+        } else {
+          laporError(r);
+        }
+      });
+
+      function konfirmasiHapusAlat(id) {
+        const a = daftarAlat.find((x) => x.id === id);
+        $("judul-hapus").textContent = "Hapus Alat Ini?";
+        $("teks-hapus").textContent = `${a.kode_alat} - ${a.nama_alat} akan dihapus permanen (gagal jika masih memiliki data peminjaman).`;
+        aksiHapus = async () => {
+          const r = await api("DELETE", `/alat/${id}`);
+          if (r.status === 200) { toast("sukses", "Alat dihapus"); muatAlat(); }
+          else laporError(r);
+        };
+        $("modal-hapus").showModal();
+      }
+
+      // ================= TAB 2: PEMINJAMAN (RESOURCE KEDUA) =================
+      async function muatPeminjaman() {
+        $("tabel-pjm").innerHTML = ('<tr class="skeleton">' + "<td><div></div></td>".repeat(6) + "</tr>").repeat(4);
+        const q = new URLSearchParams({ page: pagePjm, limit: 8 });
+        if ($("cari-pjm").value.trim()) q.set("q", $("cari-pjm").value.trim());
+        if ($("filter-pjm-status").value) q.set("status", $("filter-pjm-status").value);
+
+        const r = await api("GET", "/peminjaman?" + q.toString());
+        if (r.status !== 200) { $("tabel-pjm").innerHTML = ""; laporError(r); return; }
+        daftarPjm = r.hasil.data;
+        renderTabelPjm();
+        renderPaginasi("pag-pjm", r.hasil.meta, (p) => { pagePjm = p; muatPeminjaman(); });
+      }
+
+      function renderTabelPjm() {
+        if (!daftarPjm.length) {
+          $("tabel-pjm").innerHTML = '<tr><td colspan="6"><div class="kosong"><i class="bi bi-clipboard"></i><strong>Belum ada data peminjaman</strong>Klik "Ajukan Peminjaman" untuk membuat pengajuan baru.</div></td></tr>';
+          return;
+        }
+        $("tabel-pjm").innerHTML = daftarPjm.map((p) => {
+          const milikSendiri = Number(p.user_id) === Number(pengguna.id);
+          const bisaEdit = p.status === "menunggu" && (milikSendiri || isPengelola());
+          const bisaProses = isPengelola() && (p.status === "menunggu" || p.status === "disetujui");
+          const bisaHapus = isAdmin() || (milikSendiri && (p.status === "menunggu" || p.status === "dibatalkan"));
+          return `<tr>
+            <td data-label="Kode"><span class="kode">${esc(p.kode_peminjaman)}</span><div class="kecil">${p.jumlah} unit</div></td>
+            <td data-label="Alat"><strong>${esc(p.nama_alat)}</strong><div class="kecil">${esc(p.kode_alat)} &middot; ${esc(p.keperluan)}</div></td>
+            <td data-label="Peminjam"><div>${esc(p.peminjam_nama)}</div><div class="kecil">@${esc(p.peminjam_username)}</div></td>
+            <td data-label="Jadwal"><div>${esc(p.tanggal_pinjam)}</div><div class="kecil">s.d. ${esc(p.tanggal_kembali)}</div></td>
+            <td data-label="Status">${badgeStatusPjm(p.status)}${p.catatan_petugas ? `<div class="kecil">${esc(p.catatan_petugas)}</div>` : ""}</td>
+            <td data-label=""><div class="aksi">
+              <button class="btn polos kecil" data-aksi="qr" data-id="${p.id}" title="Kode QR Bukti"><i class="bi bi-qr-code"></i> QR</button>
+              ${bisaProses ? `<button class="btn kecil" data-aksi="proses" data-id="${p.id}"><i class="bi bi-check2-square"></i> Proses</button>` : ""}
+              ${bisaEdit ? `<button class="btn polos kecil" data-aksi="edit-pjm" data-id="${p.id}" title="Ubah"><i class="bi bi-pencil-square"></i></button>` : ""}
+              ${bisaHapus ? `<button class="btn polos kecil" data-aksi="hapus-pjm" data-id="${p.id}" style="color:var(--merah)" title="Hapus"><i class="bi bi-trash3"></i></button>` : ""}
+            </div></td>
+          </tr>`;
+        }).join("");
+      }
+
+      let tCariPjm = null;
+      $("cari-pjm").addEventListener("input", () => { clearTimeout(tCariPjm); tCariPjm = setTimeout(() => { pagePjm = 1; muatPeminjaman(); }, 300); });
+      $("filter-pjm-status").addEventListener("change", () => { pagePjm = 1; muatPeminjaman(); });
+      $("tombol-tambah-pjm").addEventListener("click", () => bukaFormPjm(null, null));
+
+      $("tabel-pjm").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const id = Number(b.dataset.id);
+        if (b.dataset.aksi === "qr") bukaQr(id, false);
+        if (b.dataset.aksi === "proses") bukaStatusPjm(id);
+        if (b.dataset.aksi === "edit-pjm") bukaFormPjm(id, null);
+        if (b.dataset.aksi === "hapus-pjm") konfirmasiHapusPjm(id);
+      });
+
+      async function bukaFormPjm(idPjm, preselectAlatId) {
+        idPjmDiubah = idPjm;
+        $("pjm-error").hidden = true;
+        $("p-info-libur").textContent = "";
+
+        // Muat daftar alat untuk dropdown
+        const rAlat = await api("GET", "/alat?limit=100");
+        if (rAlat.status !== 200) { laporError(rAlat); return; }
+        semuaAlatPilihan = rAlat.hasil.data;
+        $("p-alat").innerHTML = semuaAlatPilihan
+          .filter((a) => a.kondisi !== "Rusak Berat")
+          .map((a) => `<option value="${a.id}">${esc(a.kode_alat)} - ${esc(a.nama_alat)} (stok: ${a.jumlah})</option>`)
+          .join("");
+
+        const p = idPjm ? daftarPjm.find((x) => x.id === idPjm) : null;
+        const hariIni = new Date().toISOString().slice(0, 10);
+        $("judul-form-pjm").textContent = p ? "Ubah Pengajuan Peminjaman" : "Ajukan Peminjaman Alat";
+        $("p-alat").value = p ? p.alat_id : (preselectAlatId || ($("p-alat").options[0]?.value || ""));
+        $("p-jumlah").value = p ? p.jumlah : 1;
+        $("p-tgl-pinjam").value = p ? p.tanggal_pinjam : hariIni;
+        $("p-tgl-kembali").value = p ? p.tanggal_kembali : hariIni;
+        $("p-keperluan").value = p ? p.keperluan : "";
+        $("modal-pjm").showModal();
+        cekTanggalPinjamLibur();
+      }
+
+      // Cek otomatis tanggal pinjam terhadap API Nager.Date
+      async function cekTanggalPinjamLibur() {
+        const tgl = $("p-tgl-pinjam").value;
+        if (!tgl) return;
+        $("p-info-libur").textContent = "Mengecek kalender libur nasional...";
+        const r = await api("GET", `/eksternal/hari-libur?tanggal=${encodeURIComponent(tgl)}`);
+        if (r.status === 200 && r.hasil.cek_tanggal) {
+          const c = r.hasil.cek_tanggal;
+          $("p-info-libur").innerHTML = c.adalah_libur
+            ? `<span style="color:var(--kuning)"><i class="bi bi-exclamation-triangle-fill"></i> Perhatian: ${esc(c.keterangan)}</span>`
+            : `<span style="color:var(--hijau)"><i class="bi bi-check-circle-fill"></i> ${esc(c.keterangan)}</span>`;
+        } else {
+          $("p-info-libur").textContent = "";
+        }
+      }
+      $("p-tgl-pinjam").addEventListener("change", cekTanggalPinjamLibur);
+
+      $("form-pjm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("tombol-simpan-pjm").disabled = true;
+        const payload = {
+          alat_id: Number($("p-alat").value),
+          jumlah: Number($("p-jumlah").value),
+          tanggal_pinjam: $("p-tgl-pinjam").value,
+          tanggal_kembali: $("p-tgl-kembali").value,
+          keperluan: $("p-keperluan").value
+        };
+        const r = idPjmDiubah
+          ? await api("PUT", `/peminjaman/${idPjmDiubah}`, payload)
+          : await api("POST", "/peminjaman", payload);
+        $("tombol-simpan-pjm").disabled = false;
+        if (r.status === 200 || r.status === 201) {
+          $("modal-pjm").close();
+          toast("sukses", idPjmDiubah ? "Pengajuan diperbarui" : "Pengajuan peminjaman dibuat", r.hasil.data.kode_peminjaman);
+          if (!$("tab-peminjaman").hidden) muatPeminjaman();
+          else pindahTab("peminjaman");
+        } else if (r.status === 422 || r.status === 404) {
+          $("pjm-error-teks").textContent = r.hasil.pesan;
+          $("pjm-error").hidden = false;
+        } else {
+          laporError(r);
+        }
+      });
+
+      function bukaStatusPjm(id) {
+        idPjmStatus = id;
+        const p = daftarPjm.find((x) => x.id === id);
+        $("status-pjm-error").hidden = true;
+        $("status-pjm-info").innerHTML = `<span class="kode">${esc(p.kode_peminjaman)}</span> &middot; <strong>${esc(p.nama_alat)}</strong> (${p.jumlah} unit) oleh <strong>${esc(p.peminjam_nama)}</strong>`;
+        const opsi = p.status === "menunggu"
+          ? [["disetujui", "Setujui (kurangi stok alat otomatis)"], ["ditolak", "Tolak pengajuan"], ["dibatalkan", "Batalkan"]]
+          : [["dikembalikan", "Tandai Dikembalikan (kembalikan stok otomatis)"]];
+        $("sp-status").innerHTML = opsi.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+        $("sp-catatan").value = p.catatan_petugas || "";
+        $("modal-status-pjm").showModal();
+      }
+
+      $("form-status-pjm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("tombol-simpan-status").disabled = true;
+        const r = await api("PATCH", `/peminjaman/${idPjmStatus}/status`, {
+          status: $("sp-status").value,
+          catatan_petugas: $("sp-catatan").value
+        });
+        $("tombol-simpan-status").disabled = false;
+        if (r.status === 200) {
+          $("modal-status-pjm").close();
+          toast("sukses", "Status diperbarui", r.hasil.pesan);
+          muatPeminjaman();
+        } else if (r.status === 422) {
+          $("status-pjm-error-teks").textContent = r.hasil.pesan;
+          $("status-pjm-error").hidden = false;
+        } else {
+          laporError(r);
+        }
+      });
+
+      function konfirmasiHapusPjm(id) {
+        const p = daftarPjm.find((x) => x.id === id);
+        $("judul-hapus").textContent = "Hapus Data Peminjaman?";
+        $("teks-hapus").textContent = `${p.kode_peminjaman} (${p.nama_alat}) akan dihapus permanen.`;
+        aksiHapus = async () => {
+          const r = await api("DELETE", `/peminjaman/${id}`);
+          if (r.status === 200) { toast("sukses", "Peminjaman dihapus"); muatPeminjaman(); }
+          else laporError(r);
+        };
+        $("modal-hapus").showModal();
+      }
+
+      // Kode QR Peminjaman (API Pihak Ketiga: QR Server)
+      async function bukaQr(id, simulasiGagal) {
+        idQrAktif = id;
+        $("qr-konten").innerHTML = '<p class="kecil">Meminta gambar kode QR dari server...</p>';
+        $("qr-sumber").textContent = "";
+        if (!$("modal-qr").open) $("modal-qr").showModal();
+
+        const qs = simulasiGagal ? "?simulasi_gagal=1" : "";
+        const r = await api("GET", `/peminjaman/${id}/qr${qs}`);
+        if (r.status !== 200) {
+          $("qr-konten").innerHTML = `<div class="pesan-error"><i class="bi bi-wifi-off"></i><span>${esc(r.hasil.pesan)}</span></div>`;
+          return;
+        }
+        const d = r.hasil.data;
+        const badgeMode = r.hasil.fallback
+          ? '<span class="badge kuning">Mode Cadangan / Fallback</span>'
+          : '<span class="badge hijau">Live QR Server</span>';
+        $("qr-konten").innerHTML = `
+          <div style="margin-bottom:10px">${badgeMode}</div>
+          <img src="${d.qr_image}" alt="QR Code ${esc(d.kode_peminjaman)}" />
+          <div style="margin-top:10px"><strong class="kode">${esc(d.kode_peminjaman)}</strong></div>
+          <div class="kecil">${esc(d.kode_alat)} &mdash; ${esc(d.nama_alat)}</div>
+          <div class="kecil">Peminjam: ${esc(d.peminjam)} &middot; Status: <strong>${esc(d.status)}</strong></div>
+        `;
+        $("qr-sumber").innerHTML = `<strong>Sumber:</strong> ${esc(r.hasil.sumber)}<br>${esc(r.hasil.catatan)}`;
+      }
+      $("tombol-qr-fallback").addEventListener("click", () => {
+        if (idQrAktif) bukaQr(idQrAktif, true);
+      });
+
+      // ================= TAB 3: HARI LIBUR LAB (NAGER.DATE) =================
+      async function muatHariLibur() {
+        $("tabel-libur").innerHTML = ('<tr class="skeleton">' + "<td><div></div></td>".repeat(4) + "</tr>").repeat(5);
+        const q = new URLSearchParams({ tahun: $("libur-tahun").value });
+        if ($("libur-tanggal").value) q.set("tanggal", $("libur-tanggal").value);
+        if ($("libur-simulasi").checked) q.set("simulasi_gagal", "1");
+
+        const r = await api("GET", "/eksternal/hari-libur?" + q.toString());
+        if (r.status !== 200) { $("tabel-libur").innerHTML = ""; laporError(r); return; }
+
+        const b = $("banner-libur");
+        b.className = "info-banner " + (r.hasil.fallback ? "peringatan" : "hijau");
+        $("info-libur-teks").innerHTML =
+          `<strong>${r.hasil.fallback ? "MODE CADANGAN (" + esc(r.hasil.mode) + ")" : "LIVE API"}</strong> &mdash; ` +
+          `${esc(r.hasil.catatan)} <br><span class="kecil" style="color:inherit">Sumber: ${esc(r.hasil.sumber)} &middot; Diperbarui: ${esc(r.hasil.diperbarui)}</span>`;
+
+        if (r.hasil.cek_tanggal) {
+          const c = r.hasil.cek_tanggal;
+          $("hasil-cek-tanggal").innerHTML = `<div class="info-banner ${c.adalah_libur ? "peringatan" : "hijau"}" style="margin:12px 0">
+            <i class="bi bi-${c.adalah_libur ? "exclamation-triangle-fill" : "check-circle-fill"}"></i>
+            <span>Hasil cek <strong>${esc(c.tanggal)} (${esc(c.hari)})</strong>: ${esc(c.keterangan)}</span>
+          </div>`;
+        } else {
+          $("hasil-cek-tanggal").innerHTML = "";
+        }
+
+        $("tabel-libur").innerHTML = r.hasil.data.map((h) => `<tr>
+          <td data-label="Tanggal"><span class="kode">${esc(h.tanggal)}</span></td>
+          <td data-label="Hari">${esc(h.hari)}</td>
+          <td data-label="Hari Libur"><strong>${esc(h.nama_lokal)}</strong></td>
+          <td data-label="Internasional" class="kecil">${esc(h.nama_internasional)}</td>
+        </tr>`).join("");
+      }
+      $("tombol-cek-libur").addEventListener("click", muatHariLibur);
+
+      // ================= TAB 4: PENGGUNA (ADMIN) =================
+      async function muatUsers() {
+        $("tabel-users").innerHTML = ('<tr class="skeleton">' + "<td><div></div></td>".repeat(5) + "</tr>").repeat(4);
+        const q = new URLSearchParams({ page: pageUsers, limit: 10 });
+        if ($("cari-user").value.trim()) q.set("q", $("cari-user").value.trim());
+        if ($("filter-user-role").value) q.set("role", $("filter-user-role").value);
+
+        const r = await api("GET", "/users?" + q.toString());
+        if (r.status !== 200) { $("tabel-users").innerHTML = ""; laporError(r); return; }
+
+        $("tabel-users").innerHTML = r.hasil.data.map((u) => `<tr>
+          <td data-label="ID">#${u.id}</td>
+          <td data-label="Nama"><strong>${esc(u.nama)}</strong><div class="kecil">${esc(u.email)}</div></td>
+          <td data-label="Username"><span class="kode">@${esc(u.username)}</span></td>
+          <td data-label="Role"><span class="badge ${u.role === "admin" ? "kuning" : u.role === "laboran" ? "hijau" : "biru"}">${esc(u.role)}</span></td>
+          <td data-label="Ubah Role"><div class="aksi">
+            <select class="input" style="width:auto;padding:5px 8px;font-size:13px" id="role-sel-${u.id}" ${u.id === pengguna.id ? "disabled" : ""}>
+              <option value="peminjam" ${u.role === "peminjam" ? "selected" : ""}>peminjam</option>
+              <option value="laboran" ${u.role === "laboran" ? "selected" : ""}>laboran</option>
+              <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+            </select>
+            <button class="btn kecil" data-uid="${u.id}" ${u.id === pengguna.id ? "disabled" : ""}>Simpan</button>
+          </div></td>
+        </tr>`).join("");
+
+        renderPaginasi("pag-users", r.hasil.meta, (p) => { pageUsers = p; muatUsers(); });
+      }
+
+      let tCariUser = null;
+      $("cari-user").addEventListener("input", () => { clearTimeout(tCariUser); tCariUser = setTimeout(() => { pageUsers = 1; muatUsers(); }, 300); });
+      $("filter-user-role").addEventListener("change", () => { pageUsers = 1; muatUsers(); });
+
+      $("tabel-users").addEventListener("click", async (e) => {
+        const b = e.target.closest("button[data-uid]");
+        if (!b) return;
+        const uid = Number(b.dataset.uid);
+        const roleBaru = $("role-sel-" + uid).value;
+        b.disabled = true;
+        const r = await api("PATCH", `/users/${uid}/role`, { role: roleBaru });
+        b.disabled = false;
+        if (r.status === 200) {
+          toast("sukses", "Role diperbarui", r.hasil.pesan);
+          muatUsers();
+        } else {
+          laporError(r);
+        }
+      });
+
+      // ================= TAB 5: LOG API (ADMIN) =================
+      async function muatLog() {
+        $("tabel-log").innerHTML = ('<tr class="skeleton">' + "<td><div></div></td>".repeat(7) + "</tr>").repeat(5);
+        const q = new URLSearchParams({ page: pageLog, limit: 15 });
+        if ($("filter-log-user").value.trim()) q.set("username", $("filter-log-user").value.trim());
+        if ($("filter-log-status").value.trim()) q.set("status", $("filter-log-status").value.trim());
+        if ($("filter-log-method").value) q.set("method", $("filter-log-method").value);
+
+        const r = await api("GET", "/logs?" + q.toString());
+        if (r.status !== 200) { $("tabel-log").innerHTML = ""; laporError(r); return; }
+
+        if (!r.hasil.data.length) {
+          $("tabel-log").innerHTML = '<tr><td colspan="7"><div class="kosong"><i class="bi bi-journal"></i><strong>Tidak ada log cocok</strong></div></td></tr>';
+        } else {
+          $("tabel-log").innerHTML = r.hasil.data.map((l) => {
+            const cls = l.status < 300 ? "s2" : l.status < 500 ? "s4" : "s5";
+            return `<tr>
+              <td data-label="Waktu" class="kecil">${esc(l.waktu)}</td>
+              <td data-label="User">${esc(l.username || "-")}</td>
+              <td data-label="Method"><span class="kode">${esc(l.method)}</span></td>
+              <td data-label="Path" class="kecil" style="max-width:240px;word-break:break-all">${esc(l.path)}</td>
+              <td data-label="Status"><span class="kode-status ${cls}">${l.status}</span></td>
+              <td data-label="Durasi" class="kecil">${l.durasi_ms} ms</td>
+              <td data-label="IP &amp; Pesan" class="kecil"><div>${esc(l.pesan || "")}</div><div>${esc(l.ip)}</div></td>
+            </tr>`;
+          }).join("");
+        }
+        renderPaginasi("pag-log", r.hasil.meta, (p) => { pageLog = p; muatLog(); });
+      }
+      $("tombol-muat-log").addEventListener("click", () => { pageLog = 1; muatLog(); });
+      $("filter-log-method").addEventListener("change", () => { pageLog = 1; muatLog(); });
+      let tLog = null;
+      ["filter-log-user", "filter-log-status"].forEach((id) =>
+        $(id).addEventListener("input", () => { clearTimeout(tLog); tLog = setTimeout(() => { pageLog = 1; muatLog(); }, 350); })
+      );
+
+      // Konfirmasi hapus umum
+      $("tombol-hapus-ya").addEventListener("click", async () => {
+        $("tombol-hapus-ya").disabled = true;
+        $("modal-hapus").close();
+        if (aksiHapus) await aksiHapus();
+        $("tombol-hapus-ya").disabled = false;
+      });
+
+      // ================= INISIALISASI SESI =================
+      (async function mulai() {
+        if (!token) {
+          $("layar-auth").hidden = false;
+          return;
+        }
+        const r = await api("GET", "/auth/me");
+        if (r.status === 200) {
+          pengguna = r.hasil.data;
+          masukAplikasi();
+        } else {
+          keluar();
+        }
+      })();
+    </script>
+  </body>
+</html>

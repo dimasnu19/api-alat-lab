@@ -1,0 +1,786 @@
+{
+  "info": {
+    "name": "SiLab REST API — Proyek Akhir (23670044 Dimas Nugroho Hardianto)",
+    "description": "Koleksi pengujian lengkap F1–F7 SiLab (Inventaris & Peminjaman Alat Laboratorium). Dilengkapi variabel baseUrl/token, chaining otomatis, dan pm.test di setiap request. Siap dijalankan di Postman Collection Runner dari database baru.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost/api-alat-lab/server", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "tokenAdmin", "value": "", "type": "string" },
+    { "key": "tokenLaboran", "value": "", "type": "string" },
+    { "key": "tokenPeminjam", "value": "", "type": "string" },
+    { "key": "tokenBudi", "value": "", "type": "string" },
+    { "key": "regUsername", "value": "", "type": "string" },
+    { "key": "regEmail", "value": "", "type": "string" },
+    { "key": "registeredUserId", "value": "", "type": "string" },
+    { "key": "alatId", "value": "", "type": "string" },
+    { "key": "peminjamanId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "1. Autentikasi & Pendaftaran (F1, F3)",
+      "item": [
+        {
+          "name": "01. Health Check API (GET /)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('API SiLab aktif', () => pm.expect(j.status).to.eql('sukses'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/"
+          }
+        },
+        {
+          "name": "02. Register Akun Baru — Valid (POST /auth/register)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const rand = Math.floor(10000 + Math.random() * 89999);",
+                  "pm.collectionVariables.set('regUsername', 'mhs' + rand);",
+                  "pm.collectionVariables.set('regEmail', 'mhs' + rand + '@silab.ac.id');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('Role otomatis peminjam (abaikan role admin di body)', () => pm.expect(j.data.role).to.eql('peminjam'));",
+                  "pm.test('Password tidak ikut di respons', () => pm.expect(j.data).to.not.have.property('password'));",
+                  "pm.collectionVariables.set('registeredUserId', String(j.data.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Mahasiswa Uji\",\n  \"username\": \"{{regUsername}}\",\n  \"email\": \"{{regEmail}}\",\n  \"password\": \"Rahasia#2026\",\n  \"role\": \"admin\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "03. Register Username Kembar -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Duplikat User\",\n  \"username\": \"{{regUsername}}\",\n  \"email\": \"lain_{{regEmail}}\",\n  \"password\": \"Rahasia#2026\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "04. Register Validasi Gagal (Password < 8 char) -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422 Unprocessable Entity', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nama\": \"Pendek\",\n  \"username\": \"userpendek\",\n  \"email\": \"pendek@silab.ac.id\",\n  \"password\": \"12345\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "05. Login Password Salah -> 401 (Pesan Seragam)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('Pesan gagal seragam', () => pm.expect(j.pesan).to.eql('Username atau password salah'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"SalahPassword123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "06. Login Admin -> Simpan Token (POST /auth/login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Token JWT diterima', () => pm.expect(j.token).to.be.a('string').and.not.empty);",
+                  "const payload = JSON.parse(atob(j.token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));",
+                  "pm.test('JWT berisi sub, username, role, iat, exp', () => {",
+                  "  pm.expect(payload).to.have.all.keys('sub', 'username', 'role', 'iat', 'exp');",
+                  "  pm.expect(payload.exp - payload.iat).to.be.at.most(3600);",
+                  "});",
+                  "pm.collectionVariables.set('token', j.token);",
+                  "pm.collectionVariables.set('tokenAdmin', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"LabAdmin#2026\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "07. Login Laboran -> Simpan Token Laboran",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Role adalah laboran', () => pm.expect(j.user.role).to.eql('laboran'));",
+                  "pm.collectionVariables.set('tokenLaboran', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"laboran\",\n  \"password\": \"LabPetugas#2026\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "08. Login Peminjam -> Simpan Token Peminjam",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Role adalah peminjam', () => pm.expect(j.user.role).to.eql('peminjam'));",
+                  "pm.collectionVariables.set('tokenPeminjam', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"peminjam\",\n  \"password\": \"LabPinjam#2026\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "09. Cek Profil Token Aktif (GET /auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Mengembalikan data user login', () => pm.expect(j.data.username).to.eql('admin'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "10. Akses Tanpa Token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/alat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Alat Laboratorium — Objek UTS (F4)",
+      "item": [
+        {
+          "name": "11. Daftar Alat + Paginasi, Cari & Sort (GET /alat)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Memiliki meta paginasi', () => pm.expect(j.meta).to.have.all.keys('page', 'limit', 'total', 'total_pages'));",
+                  "pm.test('Data berupa array', () => pm.expect(j.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/alat?page=1&limit=5&q=Kimia&sort=-jumlah"
+          }
+        },
+        {
+          "name": "12. Peminjam Coba Tambah Alat -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kode_alat\": \"FORB-01\",\n  \"nama_alat\": \"Tidak Boleh\",\n  \"kondisi\": \"Baik\",\n  \"jumlah\": 1,\n  \"lokasi\": \"Lab\"\n}"
+            },
+            "url": "{{baseUrl}}/alat"
+          }
+        },
+        {
+          "name": "13. Laboran Tambah Alat Baru (POST /alat)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('kodeAlatUji', 'PM-' + Math.floor(10000 + Math.random() * 89999));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('Mendapat ID alat baru', () => pm.expect(j.id).to.be.a('number'));",
+                  "pm.collectionVariables.set('alatId', String(j.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenLaboran}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kode_alat\": \"{{kodeAlatUji}}\",\n  \"nama_alat\": \"pH Meter Digital\",\n  \"kategori\": \"Pengukur\",\n  \"kondisi\": \"Baik\",\n  \"jumlah\": 10,\n  \"stok_minimum\": 3,\n  \"lokasi\": \"Lab Kimia - Rak Instrumen\"\n}"
+            },
+            "url": "{{baseUrl}}/alat"
+          }
+        },
+        {
+          "name": "14. Laboran Ubah Alat (PUT /alat/{id})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Nama alat terbarui', () => pm.expect(j.data.nama_alat).to.eql('pH Meter Digital Pro'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenLaboran}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kode_alat\": \"{{kodeAlatUji}}\",\n  \"nama_alat\": \"pH Meter Digital Pro\",\n  \"kategori\": \"Pengukur\",\n  \"kondisi\": \"Baik\",\n  \"jumlah\": 12,\n  \"stok_minimum\": 3,\n  \"lokasi\": \"Lab Kimia - Rak Instrumen\"\n}"
+            },
+            "url": "{{baseUrl}}/alat/{{alatId}}"
+          }
+        },
+        {
+          "name": "15. Laboran Catat Mutasi Stok (POST /alat/{id}/stok)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('Stok bertambah 3 menjadi 15', () => pm.expect(j.data.stok_sesudah).to.eql(15));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenLaboran}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipe\": \"masuk\",\n  \"jumlah\": 3,\n  \"catatan\": \"Penambahan stok uji Postman\"\n}"
+            },
+            "url": "{{baseUrl}}/alat/{{alatId}}/stok"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Peminjaman & Kepemilikan Data (F2, F4)",
+      "item": [
+        {
+          "name": "16. Peminjam Ajukan Peminjaman Baru (POST /peminjaman)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('Status awal adalah menunggu', () => pm.expect(j.data.status).to.eql('menunggu'));",
+                  "pm.collectionVariables.set('peminjamanId', String(j.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"alat_id\": {{alatId}},\n  \"jumlah\": 2,\n  \"tanggal_pinjam\": \"2026-12-28\",\n  \"tanggal_kembali\": \"2026-12-30\",\n  \"keperluan\": \"Praktikum Analisis pH Larutan\"\n}"
+            },
+            "url": "{{baseUrl}}/peminjaman"
+          }
+        },
+        {
+          "name": "17. Peminjam Lihat Daftar Milik Sendiri (GET /peminjaman)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Semua peminjaman milik user peminjam', () => {",
+                  "  j.data.forEach(item => pm.expect(item.peminjam_username).to.eql('peminjam'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/peminjaman?page=1&limit=10"
+          }
+        },
+        {
+          "name": "18. Kepemilikan Data: Peminjam Akses Peminjaman Budi (ID 4) -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden (bukan pemilik data)', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/peminjaman/4"
+          }
+        },
+        {
+          "name": "19. Peminjam Coba Setujui Peminjaman Sendiri -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"disetujui\"\n}"
+            },
+            "url": "{{baseUrl}}/peminjaman/{{peminjamanId}}/status"
+          }
+        },
+        {
+          "name": "20. Laboran Setujui Peminjaman (PATCH /peminjaman/{id}/status)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Status menjadi disetujui', () => pm.expect(j.data.status).to.eql('disetujui'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenLaboran}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"disetujui\",\n  \"catatan_petugas\": \"Disetujui, ambil di Lab Kimia\"\n}"
+            },
+            "url": "{{baseUrl}}/peminjaman/{{peminjamanId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. API Pihak Ketiga (F6)",
+      "item": [
+        {
+          "name": "21. QR Bukti Peminjaman via QR Server (GET /peminjaman/{id}/qr)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Mencantumkan sumber QR Server', () => pm.expect(j.sumber).to.include('QR Server'));",
+                  "pm.test('Menghasilkan data URI gambar QR / fallback', () => pm.expect(j.data.qr_image).to.include('data:image/'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/peminjaman/{{peminjamanId}}/qr"
+          }
+        },
+        {
+          "name": "22. Hari Libur Nasional via Nager.Date (GET /eksternal/hari-libur)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Mencantumkan sumber Nager.Date', () => pm.expect(j.sumber).to.include('Nager.Date'));",
+                  "pm.test('17 Agustus terdeteksi sebagai hari libur', () => pm.expect(j.cek_tanggal.adalah_libur).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/eksternal/hari-libur?tahun=2026&tanggal=2026-08-17"
+          }
+        },
+        {
+          "name": "23. Uji Fallback Saat Nager.Date Mati (simulasi_gagal=1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK dengan data cadangan', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Flag fallback bernilai true', () => pm.expect(j.fallback).to.eql(true));",
+                  "pm.test('Data hari libur cadangan tersedia', () => pm.expect(j.data.length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/eksternal/hari-libur?tahun=2026&simulasi_gagal=1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Admin: Manajemen Role, Log & Bersihkan Uji (F2, F5)",
+      "item": [
+        {
+          "name": "24. Laboran Coba Akses /users -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenLaboran}}" }],
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "25. Admin Lihat Daftar Pengguna (GET /users)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Minimal 4 user terdaftar tanpa password', () => {",
+                  "  pm.expect(j.data.length).to.be.at.least(4);",
+                  "  pm.expect(j.data[0]).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/users?page=1&limit=10"
+          }
+        },
+        {
+          "name": "26. Admin Ubah Role User Baru Menjadi Laboran (PATCH /users/{id}/role)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Role berubah menjadi laboran', () => pm.expect(j.data.role).to.eql('laboran'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{tokenAdmin}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"laboran\"\n}"
+            },
+            "url": "{{baseUrl}}/users/{{registeredUserId}}/role"
+          }
+        },
+        {
+          "name": "27. Peminjam Coba Akses /logs -> 403 Forbidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenPeminjam}}" }],
+            "url": "{{baseUrl}}/logs"
+          }
+        },
+        {
+          "name": "28. Admin Lihat Log API + Filter & Paginasi (GET /logs)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Memiliki meta paginasi & durasi_ms', () => {",
+                  "  pm.expect(j.meta).to.have.property('total');",
+                  "  pm.expect(j.data[0]).to.have.property('durasi_ms');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/logs?page=1&limit=10"
+          }
+        },
+        {
+          "name": "29. Admin Hapus Peminjaman Uji (DELETE /peminjaman/{id})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/peminjaman/{{peminjamanId}}"
+          }
+        },
+        {
+          "name": "30. Admin Hapus Alat Uji (DELETE /alat/{id})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenAdmin}}" }],
+            "url": "{{baseUrl}}/alat/{{alatId}}"
+          }
+        }
+      ]
+    }
+  ]
+}

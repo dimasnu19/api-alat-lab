@@ -1,0 +1,1132 @@
+openapi: 3.0.3
+info:
+  title: SiLab — REST API Inventaris & Peminjaman Alat Laboratorium
+  version: 2.0.0
+  description: |
+    REST API proyek akhir untuk aplikasi **SiLab** (Sistem Inventaris & Peminjaman Alat Laboratorium).
+
+    - **Pembuat**: Dimas Nugroho Hardianto (NIM `23670044`, Kelas R7B)
+    - **Objek UTS**: Alat Laboratorium (`/alat`)
+    - **Resource Kedua (FK)**: Peminjaman Alat (`/peminjaman`) berelasi ke `alat` dan `users`
+    - **API Pihak Ketiga**: Nager.Date Public Holidays API & QR Server API (dipanggil dari server via PHP cURL dengan timeout <= 5 detik dan mekanisme cache/fallback)
+
+    ### Matriks Akses Role (`admin`, `laboran`, `peminjam`)
+
+    | Endpoint | Publik | peminjam | laboran | admin |
+    |---|---|---|---|---|
+    | `GET /` | Ya | Ya | Ya | Ya |
+    | `POST /auth/register` | Ya (role otomatis `peminjam`) | Ya | Ya | Ya |
+    | `POST /auth/login` | Ya | Ya | Ya | Ya |
+    | `GET /auth/me` | Tidak (401) | Ya | Ya | Ya |
+    | `GET /users`, `PATCH /users/{id}/role` | Tidak (401) | Tidak (403) | Tidak (403) | **Ya** |
+    | `GET /alat`, `GET /alat/{id}`, `GET /alat/{id}/riwayat` | Tidak (401) | Ya | Ya | Ya |
+    | `POST /alat`, `PUT /alat/{id}`, `DELETE /alat/{id}`, `POST /alat/{id}/stok` | Tidak (401) | Tidak (403) | **Ya** | **Ya** |
+    | `GET /peminjaman`, `GET /peminjaman/{id}`, `GET /peminjaman/{id}/qr` | Tidak (401) | **Milik sendiri** (lainnya 403) | Semua | Semua |
+    | `POST /peminjaman` | Tidak (401) | Ya | Ya | Ya |
+    | `PUT /peminjaman/{id}` | Tidak (401) | **Milik sendiri** (status `menunggu`) | Semua (`menunggu`) | Semua (`menunggu`) |
+    | `PATCH /peminjaman/{id}/status` | Tidak (401) | Tidak (403) | **Ya** | **Ya** |
+    | `DELETE /peminjaman/{id}` | Tidak (401) | **Milik sendiri** (`menunggu`/`dibatalkan`) | **Milik sendiri** (`menunggu`/`dibatalkan`) | **Semua** |
+    | `GET /eksternal/hari-libur` | Tidak (401) | Ya | Ya | Ya |
+    | `GET /logs` | Tidak (401) | Tidak (403) | Tidak (403) | **Ya** |
+
+servers:
+  - url: http://localhost/api-alat-lab/server
+    description: Laragon / Apache lokal
+  - url: http://localhost:8080/server
+    description: Docker Compose (docker compose up -d --build)
+  - url: http://localhost:8000
+    description: PHP built-in server (php -S localhost:8000 router.php)
+
+tags:
+  - name: Umum
+    description: Status layanan API
+  - name: Autentikasi
+    description: Pendaftaran akun (F1), login JWT, dan profil token aktif (F3)
+  - name: Pengguna
+    description: Manajemen pengguna dan perubahan role khusus admin (F2)
+  - name: Alat Laboratorium
+    description: CRUD objek UTS (/alat) beserta mutasi dan riwayat stok (F4)
+  - name: Peminjaman
+    description: CRUD resource kedua (/peminjaman) dengan relasi FK dan kepemilikan data (F2, F4)
+  - name: API Pihak Ketiga
+    description: Integrasi server-side Nager.Date dan QR Server dengan timeout <= 5 detik & fallback (F6)
+  - name: Log API
+    description: Pemantauan riwayat request dan panggilan API eksternal khusus admin (F5)
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Masukkan token JWT yang diperoleh dari POST /auth/login
+
+  schemas:
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 10
+        total:
+          type: integer
+          example: 12
+        total_pages:
+          type: integer
+          example: 2
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        pesan:
+          type: string
+          example: Deskripsi pesan kesalahan
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 3
+        nama:
+          type: string
+          example: Andi Pratama
+        username:
+          type: string
+          example: peminjam
+        email:
+          type: string
+          format: email
+          example: peminjam@silab.ac.id
+        role:
+          type: string
+          enum: [admin, laboran, peminjam]
+          example: peminjam
+        created_at:
+          type: string
+          example: "2026-12-22 10:00:00"
+
+    RegisterRequest:
+      type: object
+      required: [nama, username, email, password]
+      properties:
+        nama:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Rina Kusuma
+        username:
+          type: string
+          pattern: "^[A-Za-z0-9]{4,30}$"
+          example: rina2026
+        email:
+          type: string
+          format: email
+          example: rina2026@silab.ac.id
+        password:
+          type: string
+          minLength: 8
+          example: Rahasia#2026
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: admin
+        password:
+          type: string
+          example: LabAdmin#2026
+
+    Alat:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        kode_alat:
+          type: string
+          example: LAB-001
+        nama_alat:
+          type: string
+          example: Mikroskop Binokuler
+        kategori:
+          type: string
+          enum: [Optik, "Gelas & Kaca", Elektronik, Pengukur, Pemanas, Jaringan, Umum]
+          example: Optik
+        kondisi:
+          type: string
+          enum: [Baik, "Rusak Ringan", "Rusak Berat"]
+          example: Baik
+        jumlah:
+          type: integer
+          example: 12
+        stok_minimum:
+          type: integer
+          example: 5
+        lokasi:
+          type: string
+          example: Lab Biologi - Lemari A1
+        status_stok:
+          type: string
+          enum: [Aman, Menipis, Habis]
+          example: Aman
+        created_at:
+          type: string
+          example: "2026-12-22 08:00:00"
+
+    AlatInput:
+      type: object
+      required: [kode_alat, nama_alat, kondisi, jumlah, lokasi]
+      properties:
+        kode_alat:
+          type: string
+          pattern: "^[A-Za-z0-9-]{3,20}$"
+          example: LAB-099
+        nama_alat:
+          type: string
+          maxLength: 100
+          example: Spektrofotometer UV-Vis
+        kategori:
+          type: string
+          enum: [Optik, "Gelas & Kaca", Elektronik, Pengukur, Pemanas, Jaringan, Umum]
+          default: Umum
+          example: Optik
+        kondisi:
+          type: string
+          enum: [Baik, "Rusak Ringan", "Rusak Berat"]
+          example: Baik
+        jumlah:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          example: 5
+        stok_minimum:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          default: 0
+          example: 2
+        lokasi:
+          type: string
+          maxLength: 100
+          example: Lab Kimia - Ruang Instrumen
+
+    StokInput:
+      type: object
+      required: [tipe, jumlah]
+      properties:
+        tipe:
+          type: string
+          enum: [masuk, keluar, koreksi]
+          example: masuk
+        jumlah:
+          type: integer
+          minimum: 0
+          example: 3
+        catatan:
+          type: string
+          maxLength: 255
+          example: Pengadaan semester genap
+
+    Peminjaman:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 3
+        kode_peminjaman:
+          type: string
+          example: PJM-20261220-0003
+        alat_id:
+          type: integer
+          example: 2
+        user_id:
+          type: integer
+          example: 3
+        kode_alat:
+          type: string
+          example: LAB-002
+        nama_alat:
+          type: string
+          example: Gelas Ukur 100 mL
+        lokasi:
+          type: string
+          example: Lab Kimia - Rak 2
+        peminjam_username:
+          type: string
+          example: peminjam
+        peminjam_nama:
+          type: string
+          example: Andi Pratama
+        jumlah:
+          type: integer
+          example: 5
+        tanggal_pinjam:
+          type: string
+          format: date
+          example: "2026-12-23"
+        tanggal_kembali:
+          type: string
+          format: date
+          example: "2026-12-26"
+        keperluan:
+          type: string
+          example: Praktikum Titrasi Asam Basa
+        status:
+          type: string
+          enum: [menunggu, disetujui, ditolak, dikembalikan, dibatalkan]
+          example: menunggu
+        catatan_petugas:
+          type: string
+          nullable: true
+          example: Diambil di Lab Kimia
+        diproses_oleh:
+          type: string
+          nullable: true
+          example: laboran
+        created_at:
+          type: string
+          example: "2026-12-22 09:30:00"
+
+    PeminjamanInput:
+      type: object
+      required: [alat_id, jumlah, tanggal_pinjam, tanggal_kembali, keperluan]
+      properties:
+        alat_id:
+          type: integer
+          minimum: 1
+          example: 1
+        jumlah:
+          type: integer
+          minimum: 1
+          example: 2
+        tanggal_pinjam:
+          type: string
+          format: date
+          example: "2026-12-28"
+        tanggal_kembali:
+          type: string
+          format: date
+          example: "2026-12-30"
+        keperluan:
+          type: string
+          minLength: 3
+          maxLength: 255
+          example: Pengamatan Jaringan Tumbuhan
+
+    LogApi:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 101
+        waktu:
+          type: string
+          example: "2026-12-22 14:22:01"
+        method:
+          type: string
+          example: GET
+        path:
+          type: string
+          example: /alat?page=1&limit=10
+        status:
+          type: integer
+          example: 200
+        ip:
+          type: string
+          example: 127.0.0.1
+        username:
+          type: string
+          nullable: true
+          example: admin
+        durasi_ms:
+          type: integer
+          example: 14
+        pesan:
+          type: string
+          nullable: true
+          example: OK
+
+  responses:
+    BadRequest:
+      description: Format parameter tidak valid (misal ID bukan angka)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Token tidak ada, rusak, atau sudah kedaluwarsa
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Akses ditolak (role tidak mencukupi atau bukan pemilik data)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Data atau endpoint tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Konflik data (nilai unik kembar atau terikat relasi FK)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnprocessableEntity:
+      description: Validasi input gagal
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Batas request atau gagal login terlampaui (429)
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Detik tunggu sebelum mencoba kembali
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+paths:
+  /:
+    get:
+      tags: [Umum]
+      summary: Cek status server API
+      responses:
+        "200":
+          description: API aktif
+          content:
+            application/json:
+              example:
+                status: sukses
+                pesan: SiLab REST API (Inventaris & Peminjaman Alat Laboratorium) aktif
+                aplikasi: SiLab
+                pembuat: Dimas Nugroho Hardianto (23670044)
+                dokumentasi: /docs
+
+  /auth/register:
+    post:
+      tags: [Autentikasi]
+      summary: Pendaftaran akun baru (F1)
+      description: Membuat akun baru dengan role otomatis terendah (`peminjam`). Password di-hash menggunakan `password_hash()`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Pendaftaran berhasil (respons tanpa password)
+          content:
+            application/json:
+              example:
+                status: sukses
+                pesan: Pendaftaran akun berhasil
+                data:
+                  id: 5
+                  nama: Rina Kusuma
+                  username: rina2026
+                  email: rina2026@silab.ac.id
+                  role: peminjam
+                  created_at: "2026-12-22 14:00:00"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /auth/login:
+    post:
+      tags: [Autentikasi]
+      summary: Login dan terbitkan token JWT (F3)
+      description: Memverifikasi kredensial dengan pesan error seragam dan rate limit 5x gagal/menit. Menghasilkan JWT HS256 (berlaku <= 1 jam).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login berhasil
+          content:
+            application/json:
+              example:
+                status: sukses
+                pesan: Login berhasil
+                token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                tipe: Bearer
+                berlaku_detik: 3600
+                user:
+                  id: 1
+                  nama: Dimas Nugroho Hardianto
+                  username: admin
+                  email: admin@silab.ac.id
+                  role: admin
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /auth/me:
+    get:
+      tags: [Autentikasi]
+      summary: Lihat profil pengguna & informasi token aktif (F3)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Informasi pengguna dari token yang valid
+          content:
+            application/json:
+              example:
+                status: sukses
+                data:
+                  id: 1
+                  nama: Dimas Nugroho Hardianto
+                  username: admin
+                  email: admin@silab.ac.id
+                  role: admin
+                  iat: 1797930000
+                  exp: 1797933600
+                  token_habis_pada: "2026-12-22 15:00:00"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /users:
+    get:
+      tags: [Pengguna]
+      summary: Daftar semua pengguna — khusus admin (F2)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10 }
+        - name: q
+          in: query
+          description: Cari berdasarkan nama, username, atau email
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string, enum: [admin, laboran, peminjam] }
+        - name: sort
+          in: query
+          description: Urutkan (contoh `nama`, `-created_at`)
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar pengguna tanpa password
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: sukses }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/User" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /users/{id}/role:
+    patch:
+      tags: [Pengguna]
+      summary: Ubah role pengguna — khusus admin (F2)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [admin, laboran, peminjam]
+                  example: laboran
+      responses:
+        "200":
+          description: Role pengguna berhasil diperbarui
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /alat:
+    get:
+      tags: [Alat Laboratorium]
+      summary: Daftar alat laboratorium dengan paginasi, pencarian, filter & urut (F4)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10 }
+        - name: q
+          in: query
+          description: Kata kunci pencarian (kode, nama, kategori, lokasi)
+          schema: { type: string }
+        - name: sort
+          in: query
+          description: Urutkan (mis. `nama_alat`, `-jumlah`, `kode_alat:desc`)
+          schema: { type: string }
+        - name: kondisi
+          in: query
+          schema: { type: string, enum: [Baik, "Rusak Ringan", "Rusak Berat"] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [aman, menipis, habis] }
+        - name: kategori
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar alat laboratorium
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: sukses }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Alat" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      tags: [Alat Laboratorium]
+      summary: Tambah alat laboratorium — admin & laboran (F4)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlatInput"
+      responses:
+        "201":
+          description: Alat berhasil ditambahkan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /alat/{id}:
+    get:
+      tags: [Alat Laboratorium]
+      summary: Detail satu alat laboratorium
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Detail alat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: sukses }
+                  data: { $ref: "#/components/schemas/Alat" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      tags: [Alat Laboratorium]
+      summary: Ubah data alat — admin & laboran
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlatInput"
+      responses:
+        "200":
+          description: Data alat berhasil diubah
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+    delete:
+      tags: [Alat Laboratorium]
+      summary: Hapus alat — admin & laboran
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Alat berhasil dihapus
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /alat/{id}/riwayat:
+    get:
+      tags: [Alat Laboratorium]
+      summary: Riwayat mutasi stok alat
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Daftar riwayat mutasi stok terbaru
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /alat/{id}/stok:
+    post:
+      tags: [Alat Laboratorium]
+      summary: Catat mutasi stok (masuk/keluar/koreksi) — admin & laboran
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StokInput"
+      responses:
+        "201":
+          description: Mutasi stok berhasil dicatat
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /peminjaman:
+    get:
+      tags: [Peminjaman]
+      summary: Daftar peminjaman alat (kepemilikan data diterapkan untuk peminjam)
+      description: Role `peminjam` hanya melihat peminjaman miliknya sendiri; `laboran` dan `admin` melihat seluruh peminjaman.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10 }
+        - name: q
+          in: query
+          description: Cari kode peminjaman, nama alat, keperluan, atau peminjam
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [menunggu, disetujui, ditolak, dikembalikan, dibatalkan] }
+        - name: sort
+          in: query
+          description: Urutkan (mis. `-id`, `tanggal_pinjam`)
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar peminjaman
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: sukses }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Peminjaman" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      tags: [Peminjaman]
+      summary: Ajukan peminjaman alat baru (semua role login)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeminjamanInput"
+      responses:
+        "201":
+          description: Pengajuan peminjaman berhasil dibuat (status awal `menunggu`)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /peminjaman/{id}:
+    get:
+      tags: [Peminjaman]
+      summary: Detail peminjaman (peminjam hanya milik sendiri)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Detail peminjaman
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      tags: [Peminjaman]
+      summary: Ubah pengajuan peminjaman berstatus menunggu
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeminjamanInput"
+      responses:
+        "200":
+          description: Pengajuan peminjaman berhasil diubah
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+    delete:
+      tags: [Peminjaman]
+      summary: Hapus data peminjaman
+      description: Peminjam hanya boleh menghapus miliknya sendiri saat status `menunggu`/`dibatalkan`. Admin boleh menghapus semua data (stok otomatis dikembalikan jika status `disetujui`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Peminjaman berhasil dihapus
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /peminjaman/{id}/status:
+    patch:
+      tags: [Peminjaman]
+      summary: Verifikasi status peminjaman — admin & laboran
+      description: Mengubah status (`disetujui`, `ditolak`, `dikembalikan`, `dibatalkan`). Stok alat otomatis berkurang saat disetujui dan kembali saat dikembalikan.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [disetujui, ditolak, dikembalikan, dibatalkan]
+                  example: disetujui
+                catatan_petugas:
+                  type: string
+                  example: Silakan ambil alat di loket Lab Kimia
+      responses:
+        "200":
+          description: Status peminjaman diperbarui
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /peminjaman/{id}/qr:
+    get:
+      tags: [API Pihak Ketiga]
+      summary: Buat kode QR bukti peminjaman via QR Server API (F6)
+      description: |
+        Memanggil **QR Server API** (`https://api.qrserver.com/v1/create-qr-code/`) dari sisi server via PHP cURL dengan timeout <= 5 detik.
+        Jika layanan QR Server tidak dapat dihubungi, server memakai cache database atau membuat kartu tiket SVG cadangan (`fallback: true`).
+        Tambahkan `?strict=1` untuk mengembalikan `503` saat layanan eksternal gagal.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: simulasi_gagal
+          in: query
+          description: Set `1` untuk menyimulasikan gangguan layanan QR Server saat demo fallback
+          schema: { type: string, enum: ["0", "1"] }
+        - name: strict
+          in: query
+          description: Set `1` agar mengembalikan HTTP 503 bila layanan luar gagal
+          schema: { type: string, enum: ["0", "1"] }
+      responses:
+        "200":
+          description: Kode QR berhasil dihasilkan (live atau fallback)
+          content:
+            application/json:
+              example:
+                status: sukses
+                pesan: Kode QR bukti peminjaman berhasil dibuat
+                sumber: QR Server API (https://goqr.me/api/)
+                mode: live
+                fallback: false
+                data:
+                  peminjaman_id: 2
+                  kode_peminjaman: PJM-20261215-0002
+                  qr_image: data:image/png;base64,iVBORw0KGgo...
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          description: Layanan eksternal tidak dapat dihubungi (mode strict)
+
+  /eksternal/hari-libur:
+    get:
+      tags: [API Pihak Ketiga]
+      summary: Daftar hari libur nasional Indonesia via Nager.Date API (F6)
+      description: |
+        Memanggil **Nager.Date Public Holidays API** (`https://date.nager.at/api/v3/PublicHolidays/{tahun}/ID`) dari sisi server via PHP cURL (timeout <= 5 detik).
+        Hasil disaring dan dilengkapi fitur pengecekan tanggal peminjaman (`?tanggal=YYYY-MM-DD`).
+        Jika Nager.Date gagal/timeout, server otomatis beralih ke cache database atau data libur tetap nasional Indonesia (`fallback: true`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tahun
+          in: query
+          description: Tahun yang dicek (2020–2035)
+          schema: { type: integer, default: 2026 }
+        - name: tanggal
+          in: query
+          description: Cek apakah tanggal tertentu jatuh pada hari libur nasional atau akhir pekan (YYYY-MM-DD)
+          schema: { type: string, format: date, example: "2026-08-17" }
+        - name: simulasi_gagal
+          in: query
+          description: Set `1` untuk menyimulasikan gangguan layanan Nager.Date saat demo fallback
+          schema: { type: string, enum: ["0", "1"] }
+        - name: strict
+          in: query
+          description: Set `1` agar mengembalikan HTTP 503 bila layanan luar gagal
+          schema: { type: string, enum: ["0", "1"] }
+      responses:
+        "200":
+          description: Daftar hari libur nasional Indonesia (live, cache, atau fallback)
+          content:
+            application/json:
+              example:
+                status: sukses
+                pesan: Berhasil memuat hari libur nasional Indonesia
+                sumber: Nager.Date Public Holidays API (https://date.nager.at)
+                mode: live
+                fallback: false
+                tahun: 2026
+                total: 16
+                cek_tanggal:
+                  tanggal: "2026-08-17"
+                  hari: Senin
+                  adalah_libur: true
+                  keterangan: "Hari libur nasional: Hari Kemerdekaan RI"
+                data:
+                  - tanggal: "2026-08-17"
+                    hari: Senin
+                    nama_lokal: Hari Kemerdekaan RI
+                    nama_internasional: Indonesian Independence Day
+                    nasional: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "503":
+          description: Layanan eksternal tidak dapat dihubungi (mode strict)
+
+  /logs:
+    get:
+      tags: [Log API]
+      summary: Daftar log request API & panggilan eksternal — khusus admin (F5)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: status
+          in: query
+          description: Filter berdasarkan kode status HTTP (mis. `403`, `401`, `503`)
+          schema: { type: integer }
+        - name: username
+          in: query
+          description: Filter berdasarkan username pengguna
+          schema: { type: string }
+        - name: method
+          in: query
+          description: Filter berdasarkan HTTP method atau `EXTERNAL`
+          schema: { type: string }
+        - name: q
+          in: query
+          description: Cari pada path atau pesan log
+          schema: { type: string }
+      responses:
+        "200":
+          description: Daftar log beserta durasi_ms dan paginasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: sukses }
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/LogApi" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
